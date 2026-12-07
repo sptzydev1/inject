@@ -1,8 +1,8 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   ZAA PROJECT IMPORTER v4.4 - Delta\Delta\Workspace\ikyy + DARK WHITE║
-    ║   Scan: Delta -> Delta -> Workspace -> ikyy (*.txt)  |  Search List  ║
-    ║   © ZAA PROJECT — All Rights Reserved                                ║
+    ║   IKYY PROJECT IMPORTER v4.5 - Auto Scan All Files + DARK WHITE      ║
+    ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  Search    ║
+    ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
 
@@ -20,8 +20,8 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 local CoreDest = pcall(function() return CoreGui.Name end) and CoreGui or LocalPlayer:WaitForChild("PlayerGui")
 
-_G.ZAA_RAW_SOURCES = _G.ZAA_RAW_SOURCES or {}
-_G.ZAA_EXPORT_TARGETS = _G.ZAA_EXPORT_TARGETS or {}
+_G.IKYY_RAW_SOURCES = _G.IKYY_RAW_SOURCES or {}
+_G.IKYY_EXPORT_TARGETS = _G.IKYY_EXPORT_TARGETS or {}
 
 local ICONS = {
     PACKAGE        = "https://img.icons8.com/material-rounded/50/FFFFFF/package.png",
@@ -77,7 +77,7 @@ local function getIcon(name)
     if writefile and assetLoader then
         local body = select(1, httpRequest(url))
         if body then
-            local filePath = "zaa_project_icon_" .. string.lower(name) .. ".png"
+            local filePath = "ikyy_project_icon_" .. string.lower(name) .. ".png"
             local wrote = pcall(writefile, filePath, body)
             if wrote then
                 local ok, asset = pcall(assetLoader, filePath)
@@ -330,7 +330,7 @@ local serverFuncs = slFolder and slFolder:FindFirstChild("ServerFunctions")
 
 local function attachExportMeta(container, fileInfo)
     if not container or not fileInfo then return end
-    _G.ZAA_EXPORT_TARGETS[container] = {
+    _G.IKYY_EXPORT_TARGETS[container] = {
         path = fileInfo.path,
         name = fileInfo.name,
         ftype = fileInfo.ftype
@@ -342,7 +342,7 @@ local function getLatestContainerSource(scr)
 
     local tb = scr:FindFirstChild("SL_CodeTextBox", true)
     if tb and type(tb.Text) == "string" and #tb.Text > 0 then
-        if not tb.Text:match("^%-%- %[ZAA WARNING%] Source terlalu panjang") then
+        if not tb.Text:match("^%-%- %[IKYY WARNING%] Source terlalu panjang") then
             return tb.Text:gsub("%z+$", "")
         end
     end
@@ -355,8 +355,8 @@ local function getLatestContainerSource(scr)
         end
     end
 
-    if _G.ZAA_RAW_SOURCES[scr] and #_G.ZAA_RAW_SOURCES[scr] > 0 then
-        return _G.ZAA_RAW_SOURCES[scr]:gsub("%z+$", "")
+    if _G.IKYY_RAW_SOURCES[scr] and #_G.IKYY_RAW_SOURCES[scr] > 0 then
+        return _G.IKYY_RAW_SOURCES[scr]:gsub("%z+$", "")
     end
 
     local propSrc = nil
@@ -389,12 +389,12 @@ local function collectExportableContainers()
     local function tryAdd(inst)
         if not inst or seen[inst] then return end
         local hasSL = inst:FindFirstChild("SL_CodeTextBox", true) ~= nil or inst:FindFirstChild("SL_1ReadOnly", true) ~= nil
-        local hasMeta = _G.ZAA_EXPORT_TARGETS[inst] ~= nil
-        local hasRaw = _G.ZAA_RAW_SOURCES[inst] ~= nil
+        local hasMeta = _G.IKYY_EXPORT_TARGETS[inst] ~= nil
+        local hasRaw = _G.IKYY_RAW_SOURCES[inst] ~= nil
         if inst:IsA("LuaSourceContainer") and (hasSL or hasMeta or hasRaw) then
             seen[inst] = true
-            local meta = _G.ZAA_EXPORT_TARGETS[inst]
-            local defaultPath = (meta and meta.path) or ("Delta/Delta/Workspace/ikyy/exported_" .. inst.Name .. ".txt")
+            local meta = _G.IKYY_EXPORT_TARGETS[inst]
+            local defaultPath = (meta and meta.path) or ("Delta/Delta/Workspace/ikyy/exported_" .. inst.Name)
             table.insert(items, {
                 container = inst,
                 name = inst.Name,
@@ -406,13 +406,13 @@ local function collectExportableContainers()
         end
     end
 
-    for inst in pairs(_G.ZAA_EXPORT_TARGETS) do
+    for inst in pairs(_G.IKYY_EXPORT_TARGETS) do
         if typeof(inst) == "Instance" and inst.Parent then
             tryAdd(inst)
         end
     end
 
-    for inst in pairs(_G.ZAA_RAW_SOURCES) do
+    for inst in pairs(_G.IKYY_RAW_SOURCES) do
         if typeof(inst) == "Instance" and inst.Parent then
             tryAdd(inst)
         end
@@ -434,14 +434,14 @@ local function injectStudioLiteUI(scr, sourceMap)
     if realSource and #realSource > 0 then
         realSource = realSource:gsub("%z+$", "")
     else
-        realSource = "-- [ZAA PROJECT] Source tidak ditemukan."
+        realSource = "-- [IKYY PROJECT] Source tidak ditemukan."
     end
 
-    _G.ZAA_RAW_SOURCES[scr] = realSource
+    _G.IKYY_RAW_SOURCES[scr] = realSource
 
     local UI_TEXT = realSource
     if #UI_TEXT > 150000 then
-        UI_TEXT = "-- [ZAA WARNING] Source terlalu panjang.\n\n" .. string.sub(UI_TEXT, 1, 150000) .. "\n\n... [TERPOTONG]"
+        UI_TEXT = "-- [IKYY WARNING] Source terlalu panjang.\n\n" .. string.sub(UI_TEXT, 1, 150000) .. "\n\n... [TERPOTONG]"
     end
 
     local existingTB = scr:FindFirstChild("SL_CodeTextBox")
@@ -502,7 +502,7 @@ local function createContainerWithSource(containerClass, baseName, srcText)
     local container = Instance.new(targetClass)
     container.Name = baseName
     pcall(function() container.Source = srcText end)
-    _G.ZAA_RAW_SOURCES[container] = srcText
+    _G.IKYY_RAW_SOURCES[container] = srcText
     return container
 end
 
@@ -526,7 +526,7 @@ local function loadFileAsType(fileInfo, targetClass)
     if okSrc and sources then sourceMap = sources end
 
     local rawSrc = data:gsub("%z+$", "")
-    if #rawSrc == 0 then rawSrc = "-- [ZAA PROJECT] File kosong: " .. fileInfo.name end
+    if #rawSrc == 0 then rawSrc = "-- [IKYY PROJECT] File kosong: " .. fileInfo.name end
     local container = createContainerWithSource(targetClass, stripExtension(fileInfo.name), rawSrc)
     attachExportMeta(container, fileInfo)
     container.Parent = workspace
@@ -535,7 +535,7 @@ local function loadFileAsType(fileInfo, targetClass)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- DELTA -> DELTA -> WORKSPACE -> IKYY (.TXT) SCANNER
+-- DELTA -> DELTA -> WORKSPACE -> IKYY (ALL FILES / NO FORMAT FILTER)
 -- ═══════════════════════════════════════════════════════════════════════
 local function safeListFiles(p)
     if not listfiles then return nil end
@@ -549,16 +549,8 @@ end
 
 local function getFileType(n)
     local ext = n:match("%.([%w_]+)$")
-    if ext then return string.upper(ext) end
-    return "FILE"
-end
-
-local function isTxtFileName(n)
-    return string.match(string.lower(tostring(n or "")), "%.txt$") ~= nil
-end
-
-local function looksFolder(p)
-    return not getFileName(p):match("%.[%a%d]+")
+    if ext and #ext > 0 then return string.upper(ext) end
+    return "ALL"
 end
 
 local SCAN_PATHS = {
@@ -579,12 +571,13 @@ local function scanDeep(folder, depth, results, seen)
     local list = safeListFiles(folder)
     if not list then return end
     for _, path in ipairs(list) do
-        local name = getFileName(path)
         if not seen[path] then
-            if looksFolder(path) then
+            local subList = safeListFiles(path)
+            if subList then
                 scanDeep(path, depth + 1, results, seen)
-            elseif isTxtFileName(name) then
+            else
                 seen[path] = true
+                local name = getFileName(path)
                 table.insert(results, {
                     name = name,
                     path = path,
@@ -596,7 +589,7 @@ local function scanDeep(folder, depth, results, seen)
     end
 end
 
-local function scanIkyyTxt()
+local function scanIkyyAllFiles()
     local results, seen = {}, {}
     for _, p in ipairs(SCAN_PATHS) do
         if safeListFiles(p) then scanDeep(p, 0, results, seen) end
@@ -607,10 +600,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════════
 -- THEME: DARK WHITE & SQUARE CENTER UI
 -- ═══════════════════════════════════════════════════════════════════════
-if CoreDest:FindFirstChild("ZaaProjectImporterUI") then CoreDest:FindFirstChild("ZaaProjectImporterUI"):Destroy() end
+if CoreDest:FindFirstChild("IkyyProjectImporterUI") then CoreDest:FindFirstChild("IkyyProjectImporterUI"):Destroy() end
 
 local UI = Instance.new("ScreenGui", CoreDest)
-UI.Name = "ZaaProjectImporterUI"; UI.ResetOnSpawn = false; UI.DisplayOrder = 100; UI.IgnoreGuiInset = true
+UI.Name = "IkyyProjectImporterUI"; UI.ResetOnSpawn = false; UI.DisplayOrder = 100; UI.IgnoreGuiInset = true
 
 local COLORS = {
     ink = Color3.fromRGB(0, 0, 0),
@@ -722,7 +715,7 @@ local TitleText = Instance.new("TextLabel", TitleBar)
 TitleText.Size = UDim2.new(1, -155, 0, 18)
 TitleText.Position = UDim2.new(0, 42, 0, 8)
 TitleText.BackgroundTransparency = 1
-TitleText.Text = "ZAA PROJECT  •  DARK WHITE"
+TitleText.Text = "IKYY PROJECT  •  DARK WHITE"
 TitleText.TextColor3 = COLORS.text
 TitleText.Font = Enum.Font.GothamBold
 TitleText.TextSize = 12
@@ -732,7 +725,7 @@ local TitleSubtitle = Instance.new("TextLabel", TitleBar)
 TitleSubtitle.Size = UDim2.new(1, -155, 0, 14)
 TitleSubtitle.Position = UDim2.new(0, 42, 0, 27)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY (*.TXT)"
+TitleSubtitle.Text = "AUTO SCAN  •  DELTA -> DELTA -> WORKSPACE -> IKYY (*.*)"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 8
@@ -808,7 +801,7 @@ Content.BorderSizePixel = 0
 addCorner(Content, 10)
 addStroke(Content, COLORS.line, 1, 0.35)
 
--- SCAN IKYY .TXT & EXPORT BUTTONS
+-- REFRESH ALL FILES & EXPORT BUTTONS
 local ScanBtn = Instance.new("Frame", Content)
 ScanBtn.Size = UDim2.new(0.62, -12, 0, 34)
 ScanBtn.Position = UDim2.new(0, 8, 0, 8)
@@ -819,14 +812,14 @@ local ScanIcon = Instance.new("ImageLabel", ScanBtn)
 ScanIcon.Size = UDim2.new(0, 13, 0, 13)
 ScanIcon.Position = UDim2.new(0, 10, 0.5, -6.5)
 ScanIcon.BackgroundTransparency = 1
-ScanIcon.Image = getIcon("SEARCH")
+ScanIcon.Image = getIcon("REFRESH")
 ScanIcon.ImageColor3 = COLORS.accentInk
 
 local ScanText = Instance.new("TextLabel", ScanBtn)
 ScanText.Size = UDim2.new(1, -28, 1, 0)
 ScanText.Position = UDim2.new(0, 27, 0, 0)
 ScanText.BackgroundTransparency = 1
-ScanText.Text = "SCAN IKYY .TXT"
+ScanText.Text = "REFRESH ALL FILES"
 ScanText.TextColor3 = COLORS.accentInk
 ScanText.Font = Enum.Font.GothamBold
 ScanText.TextSize = 9
@@ -873,7 +866,7 @@ SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
 SearchInput.ClearTextOnFocus = false
 SearchInput.Text = ""
-SearchInput.PlaceholderText = "Cari file .txt di Delta\\Delta\\Workspace\\ikyy..."
+SearchInput.PlaceholderText = "Cari semua file di Delta\\Delta\\Workspace\\ikyy..."
 SearchInput.TextColor3 = COLORS.text
 SearchInput.PlaceholderColor3 = COLORS.dim
 SearchInput.Font = Enum.Font.GothamMedium
@@ -923,7 +916,7 @@ local EmptyLabel = Instance.new("TextLabel", EmptyFrame)
 EmptyLabel.Size = UDim2.new(1, -24, 0, 42)
 EmptyLabel.Position = UDim2.new(0, 12, 0, 56)
 EmptyLabel.BackgroundTransparency = 1
-EmptyLabel.Text = "Belum ada file .txt di folder ikyy.\nTekan 'SCAN IKYY .TXT' untuk memindai."
+EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
 EmptyLabel.TextColor3 = COLORS.muted
 EmptyLabel.Font = Enum.Font.GothamMedium
 EmptyLabel.TextSize = 9
@@ -933,7 +926,7 @@ local EmptyCaption = Instance.new("TextLabel", EmptyFrame)
 EmptyCaption.Size = UDim2.new(1, -24, 0, 14)
 EmptyCaption.Position = UDim2.new(0, 12, 1, -20)
 EmptyCaption.BackgroundTransparency = 1
-EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  *.TXT"
+EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  ALL FILES"
 EmptyCaption.TextColor3 = COLORS.dim
 EmptyCaption.Font = Enum.Font.GothamBold
 EmptyCaption.TextSize = 8
@@ -959,7 +952,7 @@ local StatsText = Instance.new("TextLabel", StatsBar)
 StatsText.Size = UDim2.new(1, -24, 1, 0)
 StatsText.Position = UDim2.new(0, 22, 0, 0)
 StatsText.BackgroundTransparency = 1
-StatsText.Text = "DARK WHITE  |  Status: Ready  |  .TXT: 0"
+StatsText.Text = "DARK WHITE  |  Auto Scan: Ready  |  Files: 0"
 StatsText.TextColor3 = COLORS.muted
 StatsText.Font = Enum.Font.GothamMedium
 StatsText.TextSize = 8
@@ -1131,7 +1124,7 @@ local ExportTitle = Instance.new("TextLabel", ExportBox)
 ExportTitle.Size = UDim2.new(1, -24, 0, 18)
 ExportTitle.Position = UDim2.new(0, 12, 0, 10)
 ExportTitle.BackgroundTransparency = 1
-ExportTitle.Text = "EXPORT STUDIO LITE -> .TXT"
+ExportTitle.Text = "EXPORT STUDIO LITE -> FILE"
 ExportTitle.TextColor3 = COLORS.text
 ExportTitle.Font = Enum.Font.GothamBold
 ExportTitle.TextSize = 10
@@ -1145,7 +1138,7 @@ ExportPathInput.BackgroundColor3 = COLORS.panelSoft
 ExportPathInput.BorderSizePixel = 0
 ExportPathInput.ClearTextOnFocus = false
 ExportPathInput.Text = ""
-ExportPathInput.PlaceholderText = "Path file tujuan (contoh: Delta/Delta/Workspace/ikyy/hasil.txt)"
+ExportPathInput.PlaceholderText = "Path file tujuan (contoh: Delta/Delta/Workspace/ikyy/hasil)"
 ExportPathInput.TextColor3 = COLORS.text
 ExportPathInput.PlaceholderColor3 = COLORS.dim
 ExportPathInput.Font = Enum.Font.GothamMedium
@@ -1278,13 +1271,13 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
         return
     end
 
-    _G.ZAA_RAW_SOURCES[selectedExportContainer] = latestSrc
+    _G.IKYY_RAW_SOURCES[selectedExportContainer] = latestSrc
     pcall(function() selectedExportContainer.Source = latestSrc end)
 
     local targetPath = ExportPathInput.Text
     local ok, msg = writeFileSafe(targetPath, latestSrc)
     if ok then
-        _G.ZAA_EXPORT_TARGETS[selectedExportContainer] = {
+        _G.IKYY_EXPORT_TARGETS[selectedExportContainer] = {
             path = targetPath,
             name = getFileName(targetPath),
             ftype = getFileType(getFileName(targetPath))
@@ -1297,7 +1290,7 @@ end)
 
 -- CARD BUILDER + SEARCH FILTER
 local totalLoaded = 0
-local scannedTxtFiles = {}
+local scannedAllFiles = {}
 local visibleCardCount = 0
 
 local function buildFileCard(fileInfo)
@@ -1369,7 +1362,7 @@ local function buildFileCard(fileInfo)
                     insertFrame.BackgroundColor3 = COLORS.success
                     insertText.TextColor3 = COLORS.accentInk
                     totalLoaded = totalLoaded + 1
-                    StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedTxtFiles, totalLoaded)
+                    StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedAllFiles, totalLoaded)
                     notify("IMPORT BERHASIL", fileInfo.name .. " -> " .. msg, COLORS.success)
                 else
                     insertText.Text = "FAIL"
@@ -1393,10 +1386,11 @@ local function renderFilteredList()
 
     local query = string.lower((SearchInput.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
     local matched = {}
-    for _, f in ipairs(scannedTxtFiles) do
+    for _, f in ipairs(scannedAllFiles) do
         if query == ""
             or string.find(string.lower(f.name), query, 1, true)
-            or string.find(string.lower(f.path), query, 1, true) then
+            or string.find(string.lower(f.path), query, 1, true)
+            or string.find(string.lower(f.ftype), query, 1, true) then
             table.insert(matched, f)
         end
     end
@@ -1408,18 +1402,18 @@ local function renderFilteredList()
 
     if #matched == 0 then
         EmptyFrame.Visible = true
-        if #scannedTxtFiles == 0 then
-            EmptyLabel.Text = "Belum ada file .txt di folder ikyy.\nTekan 'SCAN IKYY .TXT' untuk memindai."
-            EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  *.TXT"
+        if #scannedAllFiles == 0 then
+            EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
+            EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  ALL FILES"
         else
-            EmptyLabel.Text = "Tidak ada file .txt cocok dengan pencarian:\n'" .. SearchInput.Text .. "'"
+            EmptyLabel.Text = "Tidak ada file cocok dengan pencarian:\n'" .. SearchInput.Text .. "'"
             EmptyCaption.Text = "SEARCH FILTER  /  0 MATCHES"
         end
     else
         EmptyFrame.Visible = false
     end
 
-    StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedTxtFiles, totalLoaded)
+    StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedAllFiles, totalLoaded)
 end
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(renderFilteredList)
@@ -1429,25 +1423,34 @@ ClearSearchBtn.MouseButton1Click:Connect(function()
     renderFilteredList()
 end)
 
--- SCAN IKYY .TXT LOGIC
-ScanClick.MouseButton1Click:Connect(function()
+local isScanning = false
+local function runScan(showToast)
+    if isScanning then return end
+    isScanning = true
     ScanText.Text = "SCANNING..."
     ScanIcon.Image = getIcon("REFRESH")
-    totalLoaded = 0
 
     task.spawn(function()
-        scannedTxtFiles = scanIkyyTxt()
+        scannedAllFiles = scanIkyyAllFiles()
         renderFilteredList()
 
-        ScanText.Text = "SCAN IKYY .TXT"
+        ScanText.Text = "REFRESH ALL FILES"
         ScanIcon.Image = getIcon("SEARCH")
+        isScanning = false
 
-        if #scannedTxtFiles == 0 then
-            notify("SCAN KOSONG", "Tidak ada file .txt di folder ikyy.", COLORS.warn)
-        else
-            notify("SCAN SELESAI", #scannedTxtFiles .. " file .txt ditemukan", COLORS.text)
+        if showToast then
+            if #scannedAllFiles == 0 then
+                notify("SCAN KOSONG", "Tidak ada file ditemukan di folder ikyy.", COLORS.warn)
+            else
+                notify("SCAN SELESAI", #scannedAllFiles .. " file ditemukan", COLORS.text)
+            end
         end
     end)
+end
+
+ScanClick.MouseButton1Click:Connect(function()
+    totalLoaded = 0
+    runScan(true)
 end)
 
 -- MINIMIZE / CLOSE
@@ -1467,4 +1470,6 @@ MinClick.MouseButton1Click:Connect(function()
     end
 end)
 
-print("⚡ ZAA PROJECT IMPORTER v4.4 loaded | Delta -> Delta -> Workspace -> ikyy (*.txt) | DARK WHITE")
+-- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
+runScan(false)
+print("⚡ IKYY PROJECT IMPORTER v4.5 loaded | Auto Scan All Files (*.*) | DARK WHITE")
