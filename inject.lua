@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   BY ZAA PROJECT IMPORTER v4.4 - Full Complete Build (TLS-Free)      ║
+    ║   BY ZAA PROJECT IMPORTER v4.6 - Full Complete Build (Emoji UI)      ║
     ║   Scan All Files -> Script Class Picker -> Studio Lite UI Injector   ║
     ║   © BY ZAA PROJECT — All Rights Reserved                           ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -11,7 +11,7 @@ if not game:IsLoaded() then
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- SERVICES & UTILITIES (100% LOCAL RBXASSET - ZERO HTTP/TLS CALLS)
+-- SERVICES & UTILITIES (100% LOCAL EMOJI - ZERO HTTP/TLS CALLS)
 -- ═══════════════════════════════════════════════════════════════════════
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,19 +38,19 @@ _G.ZAA_RAW_SOURCES = _G.ZAA_RAW_SOURCES or {}
 _G.ZAA_LOADED_OBJECTS = _G.ZAA_LOADED_OBJECTS or {}
 
 local ICONS = {
-    PACKAGE        = "rbxassetid://10709791437",
-    SEARCH         = "rbxassetid://10709796118",
-    CLOSE          = "rbxassetid://10709790644",
-    MINIMIZE       = "rbxassetid://10709790387",
-    CHEVRON_RIGHT  = "rbxassetid://10709782525",
-    CHEVRON_LEFT   = "rbxassetid://10709782230",
-    BELL           = "rbxassetid://10709791160",
-    FILE           = "rbxassetid://10709790948",
-    DOWNLOAD       = "rbxassetid://10709791283",
-    CHECK          = "rbxassetid://10709790240",
-    ALERT          = "rbxassetid://10709790520",
-    FOLDER         = "rbxassetid://10709790172",
-    REFRESH        = "rbxassetid://10709793382"
+    PACKAGE        = "📦",
+    SEARCH         = "🔍",
+    CLOSE          = "✖️",
+    MINIMIZE       = "➖",
+    CHEVRON_RIGHT  = "▶️",
+    CHEVRON_LEFT   = "◀️",
+    BELL           = "🔔",
+    FILE           = "📄",
+    DOWNLOAD       = "📥",
+    CHECK          = "✅",
+    ALERT          = "⚠️",
+    FOLDER         = "📁",
+    REFRESH        = "🔄"
 }
 
 local ICON_CACHE = {}
@@ -58,9 +58,15 @@ local function getIcon(name)
     if ICON_CACHE[name] then
         return ICON_CACHE[name]
     end
-    local asset = ICONS[name] or ""
-    ICON_CACHE[name] = asset
-    return asset
+    local emoji = ICONS[name] or "📄"
+    ICON_CACHE[name] = emoji
+    return emoji
+end
+
+local function setIconLabel(label, name)
+    if label and label:IsA("TextLabel") then
+        label.Text = getIcon(name)
+    end
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
@@ -479,14 +485,22 @@ local function getStudioLiteTemplate(className)
     return SL_TEMPLATE_CACHE[assetName]
 end
 
+local function sanitizeSourceText(raw)
+    if type(raw) ~= "string" or #raw == 0 then
+        return ""
+    end
+    return raw:gsub("%z+", ""):gsub("\r\n", "\n")
+end
+
 local function injectIntoStudioLiteUI(scriptInstance, sourceText, chosenClass)
     if typeof(scriptInstance) ~= "Instance" or not scriptInstance:IsA("LuaSourceContainer") then
         return false
     end
 
     local targetClass = chosenClass or scriptInstance.ClassName
-    local cleanSource = (type(sourceText) == "string" and #sourceText > 0)
-        and sourceText:gsub("%z+$", "")
+    local normalized = sanitizeSourceText(sourceText)
+    local cleanSource = (#normalized > 0)
+        and normalized
         or ("-- [ZAA PROJECT] Source kosong / tidak ditemukan untuk " .. scriptInstance.Name)
 
     _G.ZAA_RAW_SOURCES[scriptInstance] = cleanSource
@@ -569,7 +583,7 @@ local function importFileWithClass(fileInfo, chosenClass)
         return false, "Gagal baca file: " .. tostring(readErr or "kosong")
     end
 
-    local cleanData = rawData:gsub("^%z+", "")
+    local cleanData = sanitizeSourceText(rawData)
     local orderedSources, keyedSources = extractSourcesFromModelFile(cleanData)
 
     local folder = Instance.new("Folder")
@@ -831,12 +845,14 @@ local ToggleGrad = addGradient(ToggleFrame, {
 }, 45)
 registerGradientAnimation(ToggleGrad, 25, "rotate")
 
-local ToggleIcon = Instance.new("ImageLabel")
-ToggleIcon.Size = UDim2.new(0, 22, 0, 22)
-ToggleIcon.Position = UDim2.new(0.5, -11, 0.5, -11)
+local ToggleIcon = Instance.new("TextLabel")
+ToggleIcon.Size = UDim2.new(0, 24, 0, 24)
+ToggleIcon.Position = UDim2.new(0.5, -12, 0.5, -12)
 ToggleIcon.BackgroundTransparency = 1
-ToggleIcon.Image = getIcon("CHEVRON_RIGHT")
-ToggleIcon.ImageColor3 = COLORS.text
+ToggleIcon.Text = getIcon("CHEVRON_RIGHT")
+ToggleIcon.TextColor3 = COLORS.text
+ToggleIcon.Font = Enum.Font.GothamBold
+ToggleIcon.TextSize = 15
 ToggleIcon.Parent = ToggleFrame
 
 local ToggleBtn = Instance.new("TextButton")
@@ -901,13 +917,15 @@ local TitleGrad = addGradient(TitleBar, {
 })
 registerGradientAnimation(TitleGrad, 0.45, "shift")
 
-local TitleIcon = Instance.new("ImageLabel")
-TitleIcon.Size = UDim2.new(0, 24, 0, 24)
+local TitleIcon = Instance.new("TextLabel")
+TitleIcon.Size = UDim2.new(0, 26, 0, 26)
 TitleIcon.Position = UDim2.new(0, 14, 0, 14)
 TitleIcon.BackgroundColor3 = COLORS.blue
 TitleIcon.BackgroundTransparency = 0.18
-TitleIcon.Image = getIcon("PACKAGE")
-TitleIcon.ImageColor3 = COLORS.text
+TitleIcon.Text = getIcon("PACKAGE")
+TitleIcon.TextColor3 = COLORS.text
+TitleIcon.Font = Enum.Font.GothamBold
+TitleIcon.TextSize = 15
 TitleIcon.Parent = TitleBar
 addCorner(TitleIcon, 8)
 
@@ -926,7 +944,7 @@ local TitleSubtitle = Instance.new("TextLabel")
 TitleSubtitle.Size = UDim2.new(1, -150, 0, 16)
 TitleSubtitle.Position = UDim2.new(0, 48, 0, 35)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.4"
+TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.6"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 9
@@ -942,12 +960,13 @@ CloseBtn.Parent = TitleBar
 addCorner(CloseBtn, 8)
 addStroke(CloseBtn, COLORS.red, 1, 0.45)
 
-local CloseIcon = Instance.new("ImageLabel")
-CloseIcon.Size = UDim2.new(0, 13, 0, 13)
-CloseIcon.Position = UDim2.new(0.5, -6.5, 0.5, -6.5)
+local CloseIcon = Instance.new("TextLabel")
+CloseIcon.Size = UDim2.new(1, 0, 1, 0)
 CloseIcon.BackgroundTransparency = 1
-CloseIcon.Image = getIcon("CLOSE")
-CloseIcon.ImageColor3 = COLORS.text
+CloseIcon.Text = getIcon("CLOSE")
+CloseIcon.TextColor3 = COLORS.text
+CloseIcon.Font = Enum.Font.GothamBold
+CloseIcon.TextSize = 12
 CloseIcon.Parent = CloseBtn
 
 local CloseClick = Instance.new("TextButton")
@@ -964,12 +983,13 @@ MinBtn.Parent = TitleBar
 addCorner(MinBtn, 8)
 addStroke(MinBtn, COLORS.cyan, 1, 0.5)
 
-local MinIcon = Instance.new("ImageLabel")
-MinIcon.Size = UDim2.new(0, 13, 0, 13)
-MinIcon.Position = UDim2.new(0.5, -6.5, 0.5, -6.5)
+local MinIcon = Instance.new("TextLabel")
+MinIcon.Size = UDim2.new(1, 0, 1, 0)
 MinIcon.BackgroundTransparency = 1
-MinIcon.Image = getIcon("MINIMIZE")
-MinIcon.ImageColor3 = COLORS.text
+MinIcon.Text = getIcon("MINIMIZE")
+MinIcon.TextColor3 = COLORS.text
+MinIcon.Font = Enum.Font.GothamBold
+MinIcon.TextSize = 12
 MinIcon.Parent = MinBtn
 
 local MinClick = Instance.new("TextButton")
@@ -1002,7 +1022,7 @@ end)
 ToggleBtn.MouseButton1Click:Connect(function()
     if tMoved then return end
     Main.Visible = not Main.Visible
-    ToggleIcon.Image = Main.Visible and getIcon("CHEVRON_RIGHT") or getIcon("CHEVRON_LEFT")
+    setIconLabel(ToggleIcon, Main.Visible and "CHEVRON_RIGHT" or "CHEVRON_LEFT")
 end)
 
 -- CONTENT AREA
@@ -1032,12 +1052,14 @@ local ScanGrad = addGradient(ScanBtn, {
 registerGradientAnimation(ScanGrad, 20, "shift")
 addStroke(ScanBtn, COLORS.cyan, 1, 0.25)
 
-local ScanIcon = Instance.new("ImageLabel")
-ScanIcon.Size = UDim2.new(0, 18, 0, 18)
-ScanIcon.Position = UDim2.new(0.5, -72, 0.5, -9)
+local ScanIcon = Instance.new("TextLabel")
+ScanIcon.Size = UDim2.new(0, 20, 0, 20)
+ScanIcon.Position = UDim2.new(0.5, -74, 0.5, -10)
 ScanIcon.BackgroundTransparency = 1
-ScanIcon.Image = getIcon("SEARCH")
-ScanIcon.ImageColor3 = COLORS.text
+ScanIcon.Text = getIcon("SEARCH")
+ScanIcon.TextColor3 = COLORS.text
+ScanIcon.Font = Enum.Font.GothamBold
+ScanIcon.TextSize = 14
 ScanIcon.Parent = ScanBtn
 
 local ScanText = Instance.new("TextLabel")
@@ -1104,12 +1126,14 @@ EmptyFrame.Parent = Scroll
 addCorner(EmptyFrame, 13)
 addStroke(EmptyFrame, COLORS.line, 1, 0.35)
 
-local EmptyIcon = Instance.new("ImageLabel")
-EmptyIcon.Size = UDim2.new(0, 40, 0, 40)
-EmptyIcon.Position = UDim2.new(0.5, -20, 0, 20)
+local EmptyIcon = Instance.new("TextLabel")
+EmptyIcon.Size = UDim2.new(0, 44, 0, 44)
+EmptyIcon.Position = UDim2.new(0.5, -22, 0, 18)
 EmptyIcon.BackgroundTransparency = 1
-EmptyIcon.Image = getIcon("FOLDER")
-EmptyIcon.ImageColor3 = COLORS.cyan
+EmptyIcon.Text = getIcon("FOLDER")
+EmptyIcon.TextColor3 = COLORS.cyan
+EmptyIcon.Font = Enum.Font.GothamBold
+EmptyIcon.TextSize = 28
 EmptyIcon.Parent = EmptyFrame
 
 local EmptyLabel = Instance.new("TextLabel")
@@ -1149,7 +1173,6 @@ StatsDot.Size = UDim2.new(0, 7, 0, 7)
 StatsDot.Position = UDim2.new(0, 12, 0.5, -3.5)
 StatsDot.BackgroundColor3 = COLORS.green
 StatsDot.BorderSizePixel = 0
-StatsBar.Parent = Main
 StatsDot.Parent = StatsBar
 addCorner(StatsDot, 4)
 
@@ -1185,12 +1208,14 @@ local function notify(title, msg, color)
     notifAccent.Parent = notif
     addCorner(notifAccent, 2)
 
-    local icon = Instance.new("ImageLabel")
-    icon.Size = UDim2.new(0, 18, 0, 18)
-    icon.Position = UDim2.new(0, 22, 0, 10)
+    local icon = Instance.new("TextLabel")
+    icon.Size = UDim2.new(0, 22, 0, 22)
+    icon.Position = UDim2.new(0, 20, 0, 9)
     icon.BackgroundTransparency = 1
-    icon.Image = getIcon("BELL")
-    icon.ImageColor3 = color
+    icon.Text = getIcon("BELL")
+    icon.TextColor3 = color
+    icon.Font = Enum.Font.GothamBold
+    icon.TextSize = 15
     icon.Parent = notif
 
     local t = Instance.new("TextLabel")
@@ -1223,7 +1248,7 @@ local function notify(title, msg, color)
             notif.BackgroundTransparency = i / 12
             notifStroke.Transparency = 0.18 + (i / 12 * 0.82)
             notifAccent.BackgroundTransparency = i / 12
-            icon.ImageTransparency = i / 12
+            icon.TextTransparency = i / 12
             t.TextTransparency = i / 12
             d.TextTransparency = i / 12
             task.wait(0.02)
@@ -1426,17 +1451,19 @@ local function buildFileCard(fileInfo)
     addCorner(typeBadge, 6)
     addStroke(typeBadge, COLORS.violet, 1, 0.38)
 
-    local badgeIcon = Instance.new("ImageLabel")
-    badgeIcon.Size = UDim2.new(0, 12, 0, 12)
-    badgeIcon.Position = UDim2.new(0, 5, 0.5, -6)
+    local badgeIcon = Instance.new("TextLabel")
+    badgeIcon.Size = UDim2.new(0, 16, 1, 0)
+    badgeIcon.Position = UDim2.new(0, 3, 0, 0)
     badgeIcon.BackgroundTransparency = 1
-    badgeIcon.Image = getIcon("FILE")
-    badgeIcon.ImageColor3 = COLORS.text
+    badgeIcon.Text = getIcon("FILE")
+    badgeIcon.TextColor3 = COLORS.text
+    badgeIcon.Font = Enum.Font.GothamBold
+    badgeIcon.TextSize = 10
     badgeIcon.Parent = typeBadge
 
     local typeText = Instance.new("TextLabel")
-    typeText.Size = UDim2.new(1, -22, 1, 0)
-    typeText.Position = UDim2.new(0, 21, 0, 0)
+    typeText.Size = UDim2.new(1, -21, 1, 0)
+    typeText.Position = UDim2.new(0, 20, 0, 0)
     typeText.BackgroundTransparency = 1
     typeText.Text = fileInfo.ftype
     typeText.TextColor3 = COLORS.text
@@ -1477,12 +1504,14 @@ local function buildFileCard(fileInfo)
     addCorner(insertFrame, 8)
     addStroke(insertFrame, COLORS.cyan, 1, 0.38)
 
-    local insertIcon = Instance.new("ImageLabel")
-    insertIcon.Size = UDim2.new(0, 13, 0, 13)
-    insertIcon.Position = UDim2.new(0, 7, 0.5, -6.5)
+    local insertIcon = Instance.new("TextLabel")
+    insertIcon.Size = UDim2.new(0, 18, 1, 0)
+    insertIcon.Position = UDim2.new(0, 5, 0, 0)
     insertIcon.BackgroundTransparency = 1
-    insertIcon.Image = getIcon("DOWNLOAD")
-    insertIcon.ImageColor3 = COLORS.text
+    insertIcon.Text = getIcon("DOWNLOAD")
+    insertIcon.TextColor3 = COLORS.text
+    insertIcon.Font = Enum.Font.GothamBold
+    insertIcon.TextSize = 11
     insertIcon.Parent = insertFrame
 
     local insertText = Instance.new("TextLabel")
@@ -1508,27 +1537,27 @@ local function buildFileCard(fileInfo)
             if not chosenClass then return end
             busy = true
             insertText.Text = "INJECT"
-            insertIcon.Image = getIcon("REFRESH")
+            setIconLabel(insertIcon, "REFRESH")
             insertFrame.BackgroundColor3 = COLORS.violet
 
             task.spawn(function()
                 local ok, msg = importFileWithClass(fileInfo, chosenClass)
                 if ok then
                     insertText.Text = "DONE"
-                    insertIcon.Image = getIcon("CHECK")
+                    setIconLabel(insertIcon, "CHECK")
                     insertFrame.BackgroundColor3 = COLORS.green
                     totalLoaded = totalLoaded + 1
                     StatsText.Text = string.format("Status: Ready  |  Files: %d  |  Loaded: %d", totalDetected, totalLoaded)
                     notify("STUDIO LITE INJECTED", fileInfo.name .. " -> " .. msg, COLORS.green)
                 else
                     insertText.Text = "FAIL"
-                    insertIcon.Image = getIcon("ALERT")
+                    setIconLabel(insertIcon, "ALERT")
                     insertFrame.BackgroundColor3 = COLORS.red
                     notify("IMPORT GAGAL", msg, COLORS.red)
                 end
                 task.wait(2)
                 insertText.Text = "PILIH"
-                insertIcon.Image = getIcon("DOWNLOAD")
+                setIconLabel(insertIcon, "DOWNLOAD")
                 insertFrame.BackgroundColor3 = COLORS.blue
                 busy = false
             end)
@@ -1542,7 +1571,7 @@ ScanClick.MouseButton1Click:Connect(function()
     if scanning then return end
     scanning = true
     ScanText.Text = "SCANNING..."
-    ScanIcon.Image = getIcon("REFRESH")
+    setIconLabel(ScanIcon, "REFRESH")
 
     table.clear(renderedCards)
     for _, c in ipairs(Scroll:GetChildren()) do
@@ -1565,7 +1594,7 @@ ScanClick.MouseButton1Click:Connect(function()
         applyFilter()
         StatsText.Text = string.format("Status: Ready  |  Files: %d  |  Loaded: %d", totalDetected, totalLoaded)
         ScanText.Text = "SCAN ALL FILES"
-        ScanIcon.Image = getIcon("SEARCH")
+        setIconLabel(ScanIcon, "SEARCH")
 
         if #foundFiles == 0 then
             EmptyLabel.Text = "Tidak ada file terdeteksi.\nPeriksa folder workspace executor."
@@ -1592,4 +1621,4 @@ MinClick.MouseButton1Click:Connect(function()
     Main.Size = minimized and UDim2.new(0, 382, 0, 72) or UDim2.new(0, 404, 0, 504)
 end)
 
-print("⚡ BY ZAA PROJECT IMPORTER v4.4 loaded | Full Complete Build (TLS-Safe)")
+print("⚡ BY ZAA PROJECT IMPORTER v4.6 loaded | Full Complete Build (Emoji UI)")
