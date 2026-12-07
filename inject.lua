@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.5 - Auto Scan All Files + DARK WHITE      ║
+    ║   IKYY PROJECT IMPORTER v4.6 - Delta\Delta\Workspace\ikyy + DARK WHITE║
     ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  Search    ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -535,7 +535,7 @@ local function loadFileAsType(fileInfo, targetClass)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- DELTA -> DELTA -> WORKSPACE -> IKYY (ALL FILES / NO FORMAT FILTER)
+-- DELTA -> DELTA -> WORKSPACE -> IKYY SCANNER (ALL FILES)
 -- ═══════════════════════════════════════════════════════════════════════
 local function safeListFiles(p)
     if not listfiles then return nil end
@@ -551,6 +551,10 @@ local function getFileType(n)
     local ext = n:match("%.([%w_]+)$")
     if ext and #ext > 0 then return string.upper(ext) end
     return "ALL"
+end
+
+local function looksFolder(p)
+    return not getFileName(p):match("%.[%a%d]+")
 end
 
 local SCAN_PATHS = {
@@ -571,13 +575,12 @@ local function scanDeep(folder, depth, results, seen)
     local list = safeListFiles(folder)
     if not list then return end
     for _, path in ipairs(list) do
+        local name = getFileName(path)
         if not seen[path] then
-            local subList = safeListFiles(path)
-            if subList then
+            if looksFolder(path) then
                 scanDeep(path, depth + 1, results, seen)
             else
                 seen[path] = true
-                local name = getFileName(path)
                 table.insert(results, {
                     name = name,
                     path = path,
@@ -668,7 +671,7 @@ ToggleFrame.InputBegan:Connect(function(input)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
         local delta = input.Position - tDragStart
         ToggleFrame.Position = UDim2.new(tStartPos.X.Scale, tStartPos.X.Offset + delta.X, tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y)
     end
@@ -1472,4 +1475,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.5 loaded | Auto Scan All Files (*.*) | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.6 loaded | Delta -> Delta -> Workspace -> ikyy (*.*) | DARK WHITE")
