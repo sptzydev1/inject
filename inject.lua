@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.7 - iOS Support + DARK WHITE              ║
+    ║   IKYY PROJECT IMPORTER v4.8 - iOS Fix + DARK WHITE                  ║
     ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  iOS Safe  ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -510,17 +510,21 @@ local function normalizePath(p)
     p = tostring(p or ""):gsub("\\", "/")
     p = p:gsub("^%./", "")
     p = p:gsub("^/+", "")
+    p = p:gsub("/+$", "")
     return p
 end
 
 local function safeReadFile(p)
     if not readfile then return nil end
+    local clean = normalizePath(p)
+    local baseName = tostring(p or ""):match("([^/\\]+)$") or tostring(p or "")
     local candidates = {
         p,
-        normalizePath(p),
-        "/" .. normalizePath(p),
-        "Delta/" .. normalizePath(p),
-        "Delta/Delta/Workspace/ikyy/" .. (p:match("([^/\\]+)$") or p)
+        clean,
+        "/" .. clean,
+        "Delta/Delta/Workspace/ikyy/" .. baseName,
+        "Delta/Workspace/ikyy/" .. baseName,
+        "ikyy/" .. baseName
     }
     local tried = {}
     for _, cand in ipairs(candidates) do
@@ -570,7 +574,7 @@ local function safeListFiles(p)
 end
 
 local function getFileName(p)
-    return tostring(p or ""):match("([^/\\]+)$") or tostring(p or "")
+    return tostring(p or ""):gsub("/+$", ""):match("([^/\\]+)$") or tostring(p or "")
 end
 
 local function getFileType(n)
@@ -580,7 +584,18 @@ local function getFileType(n)
 end
 
 local function looksFolder(p)
-    return not getFileName(p):match("%.[%a%d]+")
+    local sub = safeListFiles(p)
+    if sub and #sub > 0 then
+        return true
+    end
+    local clean = normalizePath(p)
+    if clean ~= p and #clean > 0 then
+        local subClean = safeListFiles(clean)
+        if subClean and #subClean > 0 then
+            return true
+        end
+    end
+    return not getFileName(p):match("%.[%a%d]+$")
 end
 
 local SCAN_PATHS = {
@@ -589,25 +604,26 @@ local SCAN_PATHS = {
     "delta/delta/Workspace/ikyy",
     "delta/delta/workspace/ikyy",
     "Delta/Workspace/ikyy",
+    "Workspace/ikyy",
+    "ikyy",
     "workspace/Delta/Delta/Workspace/ikyy",
     "workspace/Delta/Delta/workspace/ikyy",
-    "ikyy",
     "Android/Delta/Delta/Workspace/ikyy",
     "/sdcard/Delta/Delta/Workspace/ikyy",
     "/sdcard/Android/Delta/Delta/Workspace/ikyy"
 }
 
 local function scanDeep(folder, depth, results, seen)
-    local normFolder = normalizePath(folder)
-    if depth > 4 or seen[folder] or seen[normFolder] then return end
+    local normFolder = string.lower(normalizePath(folder))
+    if depth > 4 or seen[folder] or (normFolder ~= "" and seen[normFolder]) then return end
     seen[folder] = true
-    seen[normFolder] = true
+    if normFolder ~= "" then seen[normFolder] = true end
 
     local list = safeListFiles(folder)
     if not list then return end
     for _, path in ipairs(list) do
         local name = getFileName(path)
-        local normPath = normalizePath(path)
+        local normPath = string.lower(normalizePath(path))
         if not seen[path] and not seen[normPath] then
             if looksFolder(path) then
                 scanDeep(path, depth + 1, results, seen)
@@ -625,13 +641,35 @@ local function scanDeep(folder, depth, results, seen)
     end
 end
 
+local activeScanSource = "None"
+
 local function scanIkyyAllFiles()
     local results, seen = {}, {}
+    local matchedPaths = {}
+
     for _, p in ipairs(SCAN_PATHS) do
-        if safeListFiles(p) then
+        local list = safeListFiles(p)
+        if list then
+            table.insert(matchedPaths, p)
             scanDeep(p, 0, results, seen)
         end
     end
+
+    -- Fallback root listfiles ("") untuk executor iOS yang mengembalikan folder di root
+    if #results == 0 then
+        local rootList = safeListFiles("")
+        if rootList then
+            for _, item in ipairs(rootList) do
+                local lowerName = string.lower(getFileName(item))
+                if lowerName == "delta" or lowerName == "ikyy" then
+                    table.insert(matchedPaths, item)
+                    scanDeep(item, 0, results, seen)
+                end
+            end
+        end
+    end
+
+    activeScanSource = (#matchedPaths > 0) and matchedPaths[1] or "PathNotFound"
     return results
 end
 
@@ -706,7 +744,7 @@ ToggleFrame.InputBegan:Connect(function(input)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
         local delta = input.Position - tDragStart
         ToggleFrame.Position = UDim2.new(tStartPos.X.Scale, tStartPos.X.Offset + delta.X, tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y)
     end
@@ -817,7 +855,7 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if dragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - dragStart
-        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, tStartPos and startPos.Y.Scale or 0.5, startPos.Y.Offset + delta.Y)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -1453,7 +1491,7 @@ local function renderFilteredList()
         EmptyFrame.Visible = false
     end
 
-    StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedAllFiles, totalLoaded)
+    StatsText.Text = string.format("DARK WHITE  |  %s  |  Files: %d", activeScanSource, #scannedAllFiles)
 end
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(renderFilteredList)
@@ -1480,7 +1518,7 @@ local function runScan(showToast)
 
         if showToast then
             if #scannedAllFiles == 0 then
-                notify("SCAN KOSONG", "Tidak ada file ditemukan di folder ikyy.", COLORS.warn)
+                notify("SCAN KOSONG", "Tidak ada file ditemukan (" .. activeScanSource .. ").", COLORS.warn)
             else
                 notify("SCAN SELESAI", #scannedAllFiles .. " file ditemukan", COLORS.text)
             end
@@ -1512,4 +1550,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.7 loaded | iOS Auto Scan All Files (*.*) | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.8 loaded | iOS Auto Scan All Files (*.*) | DARK WHITE")
