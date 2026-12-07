@@ -1,7 +1,7 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.6 - Delta\Delta\Workspace\ikyy + DARK WHITE║
-    ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  Search    ║
+    ║   IKYY PROJECT IMPORTER v4.7 - iOS Support + DARK WHITE              ║
+    ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  iOS Safe  ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
@@ -48,7 +48,7 @@ local ICON_FALLBACKS = {
 local function httpRequest(url, method, headers, data)
     method = method or "GET"
     headers = headers or {}
-    headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    headers["User-Agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
 
     local requestFuncs = {
         function() if syn and syn.request then local r = syn.request({Url = url, Method = method, Headers = headers, Body = data}); return r.Body, r.StatusCode end end,
@@ -81,7 +81,7 @@ local function getIcon(name)
             local wrote = pcall(writefile, filePath, body)
             if wrote then
                 local ok, asset = pcall(assetLoader, filePath)
-                if ok and asset then
+                if ok and asset and type(asset) == "string" and #asset > 0 then
                     ICON_CACHE[name] = asset
                     return asset
                 end
@@ -506,10 +506,33 @@ local function createContainerWithSource(containerClass, baseName, srcText)
     return container
 end
 
+local function normalizePath(p)
+    p = tostring(p or ""):gsub("\\", "/")
+    p = p:gsub("^%./", "")
+    p = p:gsub("^/+", "")
+    return p
+end
+
 local function safeReadFile(p)
     if not readfile then return nil end
-    local ok, d = pcall(readfile, p)
-    return ok and d or nil
+    local candidates = {
+        p,
+        normalizePath(p),
+        "/" .. normalizePath(p),
+        "Delta/" .. normalizePath(p),
+        "Delta/Delta/Workspace/ikyy/" .. (p:match("([^/\\]+)$") or p)
+    }
+    local tried = {}
+    for _, cand in ipairs(candidates) do
+        if cand and #cand > 0 and not tried[cand] then
+            tried[cand] = true
+            local ok, d = pcall(readfile, cand)
+            if ok and type(d) == "string" then
+                return d
+            end
+        end
+    end
+    return nil
 end
 
 local function stripExtension(fileName)
@@ -535,16 +558,19 @@ local function loadFileAsType(fileInfo, targetClass)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- DELTA -> DELTA -> WORKSPACE -> IKYY SCANNER (ALL FILES)
+-- DELTA -> DELTA -> WORKSPACE -> IKYY SCANNER (iOS + ALL FILES)
 -- ═══════════════════════════════════════════════════════════════════════
 local function safeListFiles(p)
     if not listfiles then return nil end
     local ok, f = pcall(listfiles, p)
-    return ok and f or nil
+    if ok and type(f) == "table" then
+        return f
+    end
+    return nil
 end
 
 local function getFileName(p)
-    return p:match("([^/\\]+)$") or p
+    return tostring(p or ""):match("([^/\\]+)$") or tostring(p or "")
 end
 
 local function getFileType(n)
@@ -562,25 +588,32 @@ local SCAN_PATHS = {
     "Delta/Delta/workspace/ikyy",
     "delta/delta/Workspace/ikyy",
     "delta/delta/workspace/ikyy",
+    "Delta/Workspace/ikyy",
     "workspace/Delta/Delta/Workspace/ikyy",
     "workspace/Delta/Delta/workspace/ikyy",
+    "ikyy",
     "Android/Delta/Delta/Workspace/ikyy",
     "/sdcard/Delta/Delta/Workspace/ikyy",
     "/sdcard/Android/Delta/Delta/Workspace/ikyy"
 }
 
 local function scanDeep(folder, depth, results, seen)
-    if depth > 4 or seen[folder] then return end
+    local normFolder = normalizePath(folder)
+    if depth > 4 or seen[folder] or seen[normFolder] then return end
     seen[folder] = true
+    seen[normFolder] = true
+
     local list = safeListFiles(folder)
     if not list then return end
     for _, path in ipairs(list) do
         local name = getFileName(path)
-        if not seen[path] then
+        local normPath = normalizePath(path)
+        if not seen[path] and not seen[normPath] then
             if looksFolder(path) then
                 scanDeep(path, depth + 1, results, seen)
             else
                 seen[path] = true
+                seen[normPath] = true
                 table.insert(results, {
                     name = name,
                     path = path,
@@ -595,7 +628,9 @@ end
 local function scanIkyyAllFiles()
     local results, seen = {}, {}
     for _, p in ipairs(SCAN_PATHS) do
-        if safeListFiles(p) then scanDeep(p, 0, results, seen) end
+        if safeListFiles(p) then
+            scanDeep(p, 0, results, seen)
+        end
     end
     return results
 end
@@ -671,7 +706,7 @@ ToggleFrame.InputBegan:Connect(function(input)
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - tDragStart
         ToggleFrame.Position = UDim2.new(tStartPos.X.Scale, tStartPos.X.Offset + delta.X, tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y)
     end
@@ -728,7 +763,7 @@ local TitleSubtitle = Instance.new("TextLabel", TitleBar)
 TitleSubtitle.Size = UDim2.new(1, -155, 0, 14)
 TitleSubtitle.Position = UDim2.new(0, 42, 0, 27)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "AUTO SCAN  •  DELTA -> DELTA -> WORKSPACE -> IKYY (*.*)"
+TitleSubtitle.Text = "iOS AUTO SCAN  •  DELTA -> DELTA -> WORKSPACE -> IKYY"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 8
@@ -895,6 +930,8 @@ Scroll.BackgroundTransparency = 1
 Scroll.ScrollBarThickness = 3
 Scroll.ScrollBarImageColor3 = COLORS.text
 Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+Scroll.ElasticBehavior = Enum.ElasticBehavior.Always
 
 local Layout = Instance.new("UIListLayout", Scroll)
 Layout.Padding = UDim.new(0, 6)
@@ -929,7 +966,7 @@ local EmptyCaption = Instance.new("TextLabel", EmptyFrame)
 EmptyCaption.Size = UDim2.new(1, -24, 0, 14)
 EmptyCaption.Position = UDim2.new(0, 12, 1, -20)
 EmptyCaption.BackgroundTransparency = 1
-EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  ALL FILES"
+EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  iOS ALL FILES"
 EmptyCaption.TextColor3 = COLORS.dim
 EmptyCaption.Font = Enum.Font.GothamBold
 EmptyCaption.TextSize = 8
@@ -955,7 +992,7 @@ local StatsText = Instance.new("TextLabel", StatsBar)
 StatsText.Size = UDim2.new(1, -24, 1, 0)
 StatsText.Position = UDim2.new(0, 22, 0, 0)
 StatsText.BackgroundTransparency = 1
-StatsText.Text = "DARK WHITE  |  Auto Scan: Ready  |  Files: 0"
+StatsText.Text = "DARK WHITE  |  iOS Auto Scan: Ready  |  Files: 0"
 StatsText.TextColor3 = COLORS.muted
 StatsText.Font = Enum.Font.GothamMedium
 StatsText.TextSize = 8
@@ -1407,7 +1444,7 @@ local function renderFilteredList()
         EmptyFrame.Visible = true
         if #scannedAllFiles == 0 then
             EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
-            EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  ALL FILES"
+            EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  iOS ALL FILES"
         else
             EmptyLabel.Text = "Tidak ada file cocok dengan pencarian:\n'" .. SearchInput.Text .. "'"
             EmptyCaption.Text = "SEARCH FILTER  /  0 MATCHES"
@@ -1475,4 +1512,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.6 loaded | Delta -> Delta -> Workspace -> ikyy (*.*) | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.7 loaded | iOS Auto Scan All Files (*.*) | DARK WHITE")
