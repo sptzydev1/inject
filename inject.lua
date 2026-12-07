@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   BY ZAA PROJECT IMPORTER v4.0 - All Format + Type Picker + SL UI  ║
+    ║   BY ZAA PROJECT IMPORTER v4.0 - TLS Safe + All Format + SL UI     ║
     ║   Target Types: Script • LocalScript • ModuleScript                  ║
     ║   © BY ZAA PROJECT — All Rights Reserved                           ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -24,22 +24,8 @@ local CoreDest = pcall(function() return CoreGui.Name end) and CoreGui or LocalP
 
 _G.ZAA_RAW_SOURCES = _G.ZAA_RAW_SOURCES or {}
 
-local ICONS = {
-    PACKAGE        = "https://img.icons8.com/material-rounded/50/FFFFFF/package.png",
-    SEARCH         = "https://img.icons8.com/material-rounded/50/FFFFFF/search.png",
-    CLOSE          = "https://img.icons8.com/ios-filled/50/FFFFFF/x.png",
-    MINIMIZE       = "https://img.icons8.com/material-rounded/50/FFFFFF/minus.png",
-    CHEVRON_RIGHT  = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-right.png",
-    CHEVRON_LEFT   = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-left.png",
-    BELL           = "https://img.icons8.com/ios-filled/50/FFFFFF/bell.png",
-    FILE           = "https://img.icons8.com/material-rounded/50/FFFFFF/file.png",
-    DOWNLOAD       = "https://img.icons8.com/material-rounded/50/FFFFFF/download.png",
-    CHECK          = "https://img.icons8.com/material-rounded/50/FFFFFF/checkmark.png",
-    ALERT          = "https://img.icons8.com/material-rounded/50/FFFFFF/error.png",
-    FOLDER         = "https://img.icons8.com/material-rounded/50/FFFFFF/opened-folder.png",
-    REFRESH        = "https://img.icons8.com/material-rounded/50/FFFFFF/synchronize.png"
-}
-
+-- Memakai rbxassetid bawaan agar tidak memicu HttpError: TlsVerificationFail
+-- akibat validasi sertifikat HTTPS eksternal pada executor/perangkat.
 local ICON_FALLBACKS = {
     PACKAGE        = "rbxassetid://10709791437",
     SEARCH         = "rbxassetid://10709796118",
@@ -56,53 +42,8 @@ local ICON_FALLBACKS = {
     REFRESH        = "rbxassetid://10709793382"
 }
 
-local function httpRequest(url, method, headers, data)
-    method = method or "GET"
-    headers = headers or {}
-    headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-
-    local requestFuncs = {
-        function() if syn and syn.request then local r = syn.request({Url = url, Method = method, Headers = headers, Body = data}); return r.Body, r.StatusCode end end,
-        function() if request then local r = request({Url = url, Method = method, Headers = headers, Body = data}); return r.Body, r.StatusCode end end,
-        function() if http_request then local r = http_request({Url = url, Method = method, Headers = headers, Body = data}); return r.Body, r.StatusCode end end,
-        function() if fluxus and fluxus.request then local r = fluxus.request({Url = url, Method = method, Headers = headers, Body = data}); return r.Body, r.StatusCode end end,
-        function() return game:HttpGet(url, true), 200 end
-    }
-    for _, fn in ipairs(requestFuncs) do
-        local ok, body, status = pcall(fn)
-        if ok and body and type(body) == "string" and #body > 0 then
-            return body, status or 200
-        end
-    end
-    return nil, nil
-end
-
-local ICON_CACHE = {}
 local function getIcon(name)
-    if ICON_CACHE[name] then return ICON_CACHE[name] end
-
-    local url = ICONS[name]
-    if not url then return "" end
-
-    local assetLoader = getcustomasset or getsynasset
-    if writefile and assetLoader then
-        local body = select(1, httpRequest(url))
-        if body then
-            local filePath = "zaa_project_icon_" .. string.lower(name) .. ".png"
-            local wrote = pcall(writefile, filePath, body)
-            if wrote then
-                local ok, asset = pcall(assetLoader, filePath)
-                if ok and asset then
-                    ICON_CACHE[name] = asset
-                    return asset
-                end
-            end
-        end
-    end
-
-    local fallback = ICON_FALLBACKS[name] or ""
-    ICON_CACHE[name] = fallback
-    return fallback
+    return ICON_FALLBACKS[name] or ""
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
@@ -406,22 +347,6 @@ local function injectStudioLiteUI(scr, sourceMap)
     return injected
 end
 
-local function injectAllScripts(root, sourceMap)
-    if not root then return 0 end
-    local list = {}
-    if root:IsA("LuaSourceContainer") then table.insert(list, root) end
-    for _, d in ipairs(root:GetDescendants()) do
-        if d:IsA("LuaSourceContainer") then table.insert(list, d) end
-    end
-    local count = 0
-    for _, s in ipairs(list) do
-        local ok = pcall(injectStudioLiteUI, s, sourceMap)
-        if ok then count = count + 1 end
-        task.wait(0.02)
-    end
-    return count
-end
-
 local function createContainerWithSource(containerClass, baseName, srcText)
     local validClasses = {
         Script = true,
@@ -526,8 +451,6 @@ local function loadFileAsType(fileInfo, targetClass)
         return true, string.format("%s (%d LuaSourceContainer UI injected)", targetClass, totalContainers)
     end
 
-    -- File bebas format (bukan RBXM/RBXMX atau tidak bisa di-parse GetObjects):
-    -- bungkus isi file sebagai LuaSourceContainer sesuai pilihan lalu suntikkan UI Studio Lite.
     local rawSrc = data:gsub("%z+$", "")
     if #rawSrc == 0 then rawSrc = "-- [ZAA PROJECT] File kosong: " .. fileInfo.name end
     local container = createContainerWithSource(targetClass, stripExtension(fileInfo.name), rawSrc)
@@ -1391,4 +1314,4 @@ MinClick.MouseButton1Click:Connect(function()
     end
 end)
 
-print("⚡ BY ZAA PROJECT IMPORTER loaded | All-Format + Type Picker + Studio Lite UI")
+print("⚡ BY ZAA PROJECT IMPORTER loaded | TLS Safe + All Format + Type Picker + SL UI")
