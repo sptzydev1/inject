@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   BY ZAA PROJECT IMPORTER v4.3 - Full Complete Build (TLS-Free)      ║
+    ║   BY ZAA PROJECT IMPORTER v4.4 - Full Complete Build (TLS-Free)      ║
     ║   Scan All Files -> Script Class Picker -> Studio Lite UI Injector   ║
     ║   © BY ZAA PROJECT — All Rights Reserved                           ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -11,7 +11,7 @@ if not game:IsLoaded() then
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- SERVICES & UTILITIES (TLS-SAFE LOCAL ASSETS)
+-- SERVICES & UTILITIES (100% LOCAL RBXASSET - ZERO HTTP/TLS CALLS)
 -- ═══════════════════════════════════════════════════════════════════════
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -53,28 +53,12 @@ local ICONS = {
     REFRESH        = "rbxassetid://10709793382"
 }
 
-local ICON_FALLBACKS = {
-    PACKAGE        = "rbxassetid://10709791437",
-    SEARCH         = "rbxassetid://10709796118",
-    CLOSE          = "rbxassetid://10709790644",
-    MINIMIZE       = "rbxassetid://10709790387",
-    CHEVRON_RIGHT  = "rbxassetid://10709782525",
-    CHEVRON_LEFT   = "rbxassetid://10709782230",
-    BELL           = "rbxassetid://10709791160",
-    FILE           = "rbxassetid://10709790948",
-    DOWNLOAD       = "rbxassetid://10709791283",
-    CHECK          = "rbxassetid://10709790240",
-    ALERT          = "rbxassetid://10709790520",
-    FOLDER         = "rbxassetid://10709790172",
-    REFRESH        = "rbxassetid://10709793382"
-}
-
 local ICON_CACHE = {}
 local function getIcon(name)
     if ICON_CACHE[name] then
         return ICON_CACHE[name]
     end
-    local asset = ICON_FALLBACKS[name] or ICONS[name] or ""
+    local asset = ICONS[name] or ""
     ICON_CACHE[name] = asset
     return asset
 end
@@ -886,8 +870,8 @@ end)
 -- MAIN WINDOW
 local Main = Instance.new("Frame")
 Main.Name = "MainFrame"
-Main.Size = UDim2.new(0, 404, 0, 496)
-Main.Position = UDim2.new(0.5, -202, 0.5, -248)
+Main.Size = UDim2.new(0, 404, 0, 504)
+Main.Position = UDim2.new(0.5, -202, 0.5, -252)
 Main.BackgroundColor3 = COLORS.shell
 Main.BackgroundTransparency = 0.02
 Main.BorderSizePixel = 0
@@ -942,7 +926,7 @@ local TitleSubtitle = Instance.new("TextLabel")
 TitleSubtitle.Size = UDim2.new(1, -150, 0, 16)
 TitleSubtitle.Position = UDim2.new(0, 48, 0, 35)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.3"
+TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.4"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 9
@@ -1034,7 +1018,7 @@ addStroke(Content, COLORS.line, 1, 0.25)
 
 -- SCAN BUTTON
 local ScanBtn = Instance.new("Frame")
-ScanBtn.Size = UDim2.new(1, -20, 0, 42)
+ScanBtn.Size = UDim2.new(1, -20, 0, 40)
 ScanBtn.Position = UDim2.new(0, 10, 0, 10)
 ScanBtn.BackgroundColor3 = COLORS.blue
 ScanBtn.Parent = Content
@@ -1067,27 +1051,33 @@ ScanText.TextSize = 11
 ScanText.TextXAlignment = Enum.TextXAlignment.Left
 ScanText.Parent = ScanBtn
 
-local ScanHint = Instance.new("TextLabel")
-ScanHint.Size = UDim2.new(1, -20, 0, 14)
-ScanHint.Position = UDim2.new(0, 10, 0, 56)
-ScanHint.BackgroundTransparency = 1
-ScanHint.Text = "Pilih file -> Pilih Script / LocalScript / ModuleScript -> Studio Lite UI"
-ScanHint.TextColor3 = COLORS.dim
-ScanHint.Font = Enum.Font.GothamMedium
-ScanHint.TextSize = 8
-ScanHint.TextXAlignment = Enum.TextXAlignment.Left
-ScanHint.Parent = Content
-
 local ScanClick = Instance.new("TextButton")
 ScanClick.Size = UDim2.new(1, 0, 1, 0)
 ScanClick.BackgroundTransparency = 1
 ScanClick.Text = ""
 ScanClick.Parent = ScanBtn
 
+-- FILTER BOX
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, -20, 0, 28)
+SearchBox.Position = UDim2.new(0, 10, 0, 56)
+SearchBox.BackgroundColor3 = COLORS.panelSoft
+SearchBox.BorderSizePixel = 0
+SearchBox.PlaceholderText = "Filter nama atau ekstensi file..."
+SearchBox.PlaceholderColor3 = COLORS.dim
+SearchBox.Text = ""
+SearchBox.TextColor3 = COLORS.text
+SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextSize = 9
+SearchBox.ClearTextOnFocus = false
+SearchBox.Parent = Content
+addCorner(SearchBox, 8)
+addStroke(SearchBox, COLORS.line, 1, 0.35)
+
 -- SCROLL LIST
 local Scroll = Instance.new("ScrollingFrame")
-Scroll.Size = UDim2.new(1, -20, 1, -86)
-Scroll.Position = UDim2.new(0, 10, 0, 76)
+Scroll.Size = UDim2.new(1, -20, 1, -98)
+Scroll.Position = UDim2.new(0, 10, 0, 90)
 Scroll.BackgroundTransparency = 1
 Scroll.ScrollBarThickness = 4
 Scroll.ScrollBarImageColor3 = COLORS.violet
@@ -1159,6 +1149,7 @@ StatsDot.Size = UDim2.new(0, 7, 0, 7)
 StatsDot.Position = UDim2.new(0, 12, 0.5, -3.5)
 StatsDot.BackgroundColor3 = COLORS.green
 StatsDot.BorderSizePixel = 0
+StatsBar.Parent = Main
 StatsDot.Parent = StatsBar
 addCorner(StatsDot, 4)
 
@@ -1375,6 +1366,23 @@ end
 -- CARD BUILDER
 local totalLoaded = 0
 local totalDetected = 0
+local renderedCards = {}
+
+local function applyFilter()
+    local q = string.lower(SearchBox.Text or "")
+    local visibleCount = 0
+    for _, entry in ipairs(renderedCards) do
+        local matchName = string.find(string.lower(entry.info.name), q, 1, true) ~= nil
+        local matchType = string.find(string.lower(entry.info.ftype), q, 1, true) ~= nil
+        local matchPath = string.find(string.lower(entry.info.path), q, 1, true) ~= nil
+        local show = (q == "") or matchName or matchType or matchPath
+        entry.frame.Visible = show
+        if show then visibleCount = visibleCount + 1 end
+    end
+    EmptyFrame.Visible = (visibleCount == 0)
+end
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
 local function buildFileCard(fileInfo)
     EmptyFrame.Visible = false
@@ -1385,6 +1393,8 @@ local function buildFileCard(fileInfo)
     card.BorderSizePixel = 0
     card.Parent = Scroll
     addCorner(card, 12)
+
+    table.insert(renderedCards, { frame = card, info = fileInfo })
 
     local cardStroke = addStroke(card, COLORS.line, 1, 0.32)
 
@@ -1534,6 +1544,7 @@ ScanClick.MouseButton1Click:Connect(function()
     ScanText.Text = "SCANNING..."
     ScanIcon.Image = getIcon("REFRESH")
 
+    table.clear(renderedCards)
     for _, c in ipairs(Scroll:GetChildren()) do
         if c:IsA("Frame") and c ~= EmptyFrame then
             c:Destroy()
@@ -1551,6 +1562,7 @@ ScanClick.MouseButton1Click:Connect(function()
             buildFileCard(f)
         end
 
+        applyFilter()
         StatsText.Text = string.format("Status: Ready  |  Files: %d  |  Loaded: %d", totalDetected, totalLoaded)
         ScanText.Text = "SCAN ALL FILES"
         ScanIcon.Image = getIcon("SEARCH")
@@ -1577,7 +1589,7 @@ MinClick.MouseButton1Click:Connect(function()
     minimized = not minimized
     Content.Visible = not minimized
     StatsBar.Visible = not minimized
-    Main.Size = minimized and UDim2.new(0, 382, 0, 72) or UDim2.new(0, 404, 0, 496)
+    Main.Size = minimized and UDim2.new(0, 382, 0, 72) or UDim2.new(0, 404, 0, 504)
 end)
 
-print("⚡ BY ZAA PROJECT IMPORTER v4.3 loaded | Full Complete Build (TLS-Safe)")
+print("⚡ BY ZAA PROJECT IMPORTER v4.4 loaded | Full Complete Build (TLS-Safe)")
