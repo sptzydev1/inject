@@ -1,7 +1,7 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   BY ZAA PROJECT IMPORTER v4.2 - All File + Script Class Picker      ║
-    ║   Flow: Scan All Files -> Choose Class -> Studio Lite UI Injector   ║
+    ║   BY ZAA PROJECT IMPORTER v4.3 - Full Complete Build (TLS-Free)      ║
+    ║   Scan All Files -> Script Class Picker -> Studio Lite UI Injector   ║
     ║   © BY ZAA PROJECT — All Rights Reserved                           ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
@@ -11,7 +11,7 @@ if not game:IsLoaded() then
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- SERVICES & UTILITIES
+-- SERVICES & UTILITIES (TLS-SAFE LOCAL ASSETS)
 -- ═══════════════════════════════════════════════════════════════════════
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,19 +38,19 @@ _G.ZAA_RAW_SOURCES = _G.ZAA_RAW_SOURCES or {}
 _G.ZAA_LOADED_OBJECTS = _G.ZAA_LOADED_OBJECTS or {}
 
 local ICONS = {
-    PACKAGE        = "https://img.icons8.com/material-rounded/50/FFFFFF/package.png",
-    SEARCH         = "https://img.icons8.com/material-rounded/50/FFFFFF/search.png",
-    CLOSE          = "https://img.icons8.com/ios-filled/50/FFFFFF/x.png",
-    MINIMIZE       = "https://img.icons8.com/material-rounded/50/FFFFFF/minus.png",
-    CHEVRON_RIGHT  = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-right.png",
-    CHEVRON_LEFT   = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-left.png",
-    BELL           = "https://img.icons8.com/ios-filled/50/FFFFFF/bell.png",
-    FILE           = "https://img.icons8.com/material-rounded/50/FFFFFF/file.png",
-    DOWNLOAD       = "https://img.icons8.com/material-rounded/50/FFFFFF/download.png",
-    CHECK          = "https://img.icons8.com/material-rounded/50/FFFFFF/checkmark.png",
-    ALERT          = "https://img.icons8.com/material-rounded/50/FFFFFF/error.png",
-    FOLDER         = "https://img.icons8.com/material-rounded/50/FFFFFF/opened-folder.png",
-    REFRESH        = "https://img.icons8.com/material-rounded/50/FFFFFF/synchronize.png"
+    PACKAGE        = "rbxassetid://10709791437",
+    SEARCH         = "rbxassetid://10709796118",
+    CLOSE          = "rbxassetid://10709790644",
+    MINIMIZE       = "rbxassetid://10709790387",
+    CHEVRON_RIGHT  = "rbxassetid://10709782525",
+    CHEVRON_LEFT   = "rbxassetid://10709782230",
+    BELL           = "rbxassetid://10709791160",
+    FILE           = "rbxassetid://10709790948",
+    DOWNLOAD       = "rbxassetid://10709791283",
+    CHECK          = "rbxassetid://10709790240",
+    ALERT          = "rbxassetid://10709790520",
+    FOLDER         = "rbxassetid://10709790172",
+    REFRESH        = "rbxassetid://10709793382"
 }
 
 local ICON_FALLBACKS = {
@@ -69,63 +69,14 @@ local ICON_FALLBACKS = {
     REFRESH        = "rbxassetid://10709793382"
 }
 
-local function httpRequest(url, method, headers, data)
-    method = method or "GET"
-    headers = headers or {}
-    headers["User-Agent"] = headers["User-Agent"] or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-
-    local reqFn = (syn and syn.request) or request or http_request or (fluxus and fluxus.request)
-    if type(reqFn) == "function" then
-        local ok, res = pcall(reqFn, {
-            Url = url,
-            Method = method,
-            Headers = headers,
-            Body = data
-        })
-        if ok and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
-            return res.Body, res.StatusCode or 200
-        end
-    end
-
-    if method == "GET" then
-        local ok, body = pcall(function()
-            return game:HttpGet(url, true)
-        end)
-        if ok and type(body) == "string" and #body > 0 then
-            return body, 200
-        end
-    end
-
-    return nil, nil
-end
-
 local ICON_CACHE = {}
 local function getIcon(name)
-    if ICON_CACHE[name] then return ICON_CACHE[name] end
-    local url = ICONS[name]
-    local fallback = ICON_FALLBACKS[name] or ""
-    if not url then
-        ICON_CACHE[name] = fallback
-        return fallback
+    if ICON_CACHE[name] then
+        return ICON_CACHE[name]
     end
-
-    local assetLoader = getcustomasset or getsynasset
-    if type(writefile) == "function" and type(assetLoader) == "function" then
-        local body = select(1, httpRequest(url))
-        if body and #body > 64 then
-            local filePath = "zaa_project_icon_" .. string.lower(name) .. ".png"
-            if pcall(writefile, filePath, body) then
-                local ok, asset = pcall(assetLoader, filePath)
-                if ok and type(asset) == "string" and #asset > 0 then
-                    ICON_CACHE[name] = asset
-                    return asset
-                end
-            end
-        end
-    end
-
-    ICON_CACHE[name] = fallback
-    return fallback
+    local asset = ICON_FALLBACKS[name] or ICONS[name] or ""
+    ICON_CACHE[name] = asset
+    return asset
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
@@ -628,7 +579,6 @@ local function safeReadFile(path)
     return data, nil
 end
 
--- Pipeline utama: All File -> Pilih Class (Script / LocalScript / ModuleScript) -> Studio Lite UI Injector
 local function importFileWithClass(fileInfo, chosenClass)
     local rawData, readErr = safeReadFile(fileInfo.path)
     if not rawData or #rawData == 0 then
@@ -646,7 +596,6 @@ local function importFileWithClass(fileInfo, chosenClass)
     local injectedCount = 0
     local totalCreated = 0
 
-    -- Jika file adalah RBXM/RBXMX dan memuat objek model, muat objeknya juga ke workspace
     if #orderedSources > 0 or string.find(cleanData, "<roblox", 1, true) then
         local modelObjs = nil
         if type(getcustomasset) == "function" and type(game.GetObjects) == "function" then
@@ -676,7 +625,6 @@ local function importFileWithClass(fileInfo, chosenClass)
         end
     end
 
-    -- Jika ada banyak source di dalam RBXM/RBXMX, buat instance sesuai chosenClass untuk masing-masing
     if #orderedSources > 0 then
         for idx, src in ipairs(orderedSources) do
             local entryName = string.format("%s_%d", fileInfo.name, idx)
@@ -686,7 +634,6 @@ local function importFileWithClass(fileInfo, chosenClass)
             task.wait(0.01)
         end
     else
-        -- File raw (.lua, .luau, .txt, .json, dll.) atau RBXM tanpa source script
         local _, uiOk = createChosenScriptInstance(fileInfo.name, chosenClass, cleanData, folder)
         totalCreated = 1
         if uiOk then injectedCount = 1 end
@@ -821,8 +768,7 @@ local COLORS = {
     blue = Color3.fromRGB(120, 100, 255),
     violet = Color3.fromRGB(180, 100, 255),
     green = Color3.fromRGB(80, 220, 140),
-    red = Color3.fromRGB(255, 80, 100),
-    amber = Color3.fromRGB(255, 190, 75)
+    red = Color3.fromRGB(255, 80, 100)
 }
 
 local function addCorner(parent, radius)
@@ -996,7 +942,7 @@ local TitleSubtitle = Instance.new("TextLabel")
 TitleSubtitle.Size = UDim2.new(1, -150, 0, 16)
 TitleSubtitle.Position = UDim2.new(0, 48, 0, 35)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.2"
+TitleSubtitle.Text = "ALL FILE  •  CLASS PICKER  •  STUDIO LITE UI v4.3"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 9
@@ -1634,4 +1580,4 @@ MinClick.MouseButton1Click:Connect(function()
     Main.Size = minimized and UDim2.new(0, 382, 0, 72) or UDim2.new(0, 404, 0, 496)
 end)
 
-print("⚡ BY ZAA PROJECT IMPORTER v4.2 loaded | All File -> Class Picker -> Studio Lite UI Injector")
+print("⚡ BY ZAA PROJECT IMPORTER v4.3 loaded | Full Complete Build (TLS-Safe)")
