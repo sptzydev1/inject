@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   BY ZAA PROJECT IMPORTER v4.0 - TLS Safe + All Format + SL UI     ║
+    ║   BY ZAA PROJECT IMPORTER v4.0 - Delta TLS Safe + All Format + SL  ║
     ║   Target Types: Script • LocalScript • ModuleScript                  ║
     ║   © BY ZAA PROJECT — All Rights Reserved                           ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -20,12 +20,21 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
-local CoreDest = pcall(function() return CoreGui.Name end) and CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+local function resolveCoreGui()
+    local ok, cg = pcall(function()
+        return CoreGui
+    end)
+    if ok and cg then
+        local hasName = pcall(function() return cg.Name end)
+        if hasName then return cg end
+    end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+local CoreDest = resolveCoreGui()
 
 _G.ZAA_RAW_SOURCES = _G.ZAA_RAW_SOURCES or {}
 
--- Memakai rbxassetid bawaan agar tidak memicu HttpError: TlsVerificationFail
--- akibat validasi sertifikat HTTPS eksternal pada executor/perangkat.
+-- Menggunakan rbxassetid lokal/bawaan saja tanpa panggilan HTTP / GetUserIdFromNameAsync / rbxthumb
 local ICON_FALLBACKS = {
     PACKAGE        = "rbxassetid://10709791437",
     SEARCH         = "rbxassetid://10709796118",
@@ -732,7 +741,7 @@ TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 9
 TitleSubtitle.TextXAlignment = Enum.TextXAlignment.Left
 
--- AVATAR THUMBNAIL
+-- AVATAR BADGE (OFFLINE / LOCAL ICON SAFE)
 local AvatarFrame = Instance.new("Frame", TitleBar)
 AvatarFrame.Name = "AvatarFrame"
 AvatarFrame.Size = UDim2.new(0, 38, 0, 38)
@@ -742,32 +751,13 @@ AvatarFrame.BorderSizePixel = 0
 addCorner(AvatarFrame, 19)
 addStroke(AvatarFrame, COLORS.violet, 2, 0.05)
 
-local AvatarImg = Instance.new("ImageLabel", AvatarFrame)
-AvatarImg.Name = "AvatarImg"
-AvatarImg.Size = UDim2.new(1, -4, 1, -4)
-AvatarImg.Position = UDim2.new(0, 2, 0, 2)
-AvatarImg.BackgroundTransparency = 1
-AvatarImg.ScaleType = Enum.ScaleType.Crop
-AvatarImg.Image = ""
-addCorner(AvatarImg, 17)
-
 local AvatarPlaceholder = Instance.new("ImageLabel", AvatarFrame)
 AvatarPlaceholder.Name = "Placeholder"
 AvatarPlaceholder.Size = UDim2.new(0, 18, 0, 18)
 AvatarPlaceholder.Position = UDim2.new(0.5, -9, 0.5, -9)
 AvatarPlaceholder.BackgroundTransparency = 1
 AvatarPlaceholder.Image = getIcon("PACKAGE")
-AvatarPlaceholder.ImageColor3 = COLORS.dim
-
-task.spawn(function()
-    local ok, userId = pcall(function()
-        return Players:GetUserIdFromNameAsync(LocalPlayer.Name)
-    end)
-    if ok and userId then
-        AvatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
-        AvatarPlaceholder.Visible = false
-    end
-end)
+AvatarPlaceholder.ImageColor3 = COLORS.cyan
 
 -- USER CHIP
 local UserChip = Instance.new("Frame", TitleBar)
@@ -789,7 +779,7 @@ local UserText = Instance.new("TextLabel", UserChip)
 UserText.Size = UDim2.new(1, -22, 1, 0)
 UserText.Position = UDim2.new(0, 20, 0, 0)
 UserText.BackgroundTransparency = 1
-UserText.Text = LocalPlayer.Name
+UserText.Text = LocalPlayer and LocalPlayer.Name or "Player"
 UserText.TextColor3 = COLORS.text
 UserText.Font = Enum.Font.GothamBold
 UserText.TextSize = 9
@@ -1314,4 +1304,4 @@ MinClick.MouseButton1Click:Connect(function()
     end
 end)
 
-print("⚡ BY ZAA PROJECT IMPORTER loaded | TLS Safe + All Format + Type Picker + SL UI")
+print("⚡ BY ZAA PROJECT IMPORTER loaded | Delta TLS Safe + All Format + Type Picker + SL UI")
