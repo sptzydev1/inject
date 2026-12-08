@@ -48,7 +48,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -16, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v4 - Mobile/Touch Fixed (All + Nested)"
+TitleLabel.Text = "SL Bridge v5 - Copy All Workspace + Surfaces"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 238, 245)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -88,7 +88,6 @@ do
 	end)
 end
 
--- Helper koneksi tombol agar responsif di Mobile/Touch maupun PC
 local function bindButton(btn, callback)
 	local lastTrigger = 0
 	local function trigger()
@@ -134,52 +133,21 @@ ImportTabBtn.AutoButtonColor = true
 ImportTabBtn.Parent = TabContainer
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Baris Scope (All / Model / Folder) + Input nama file JSON
-local ScopeRow = Instance.new("Frame")
-ScopeRow.Size = UDim2.new(1, -20, 0, 22)
-ScopeRow.Position = UDim2.fromOffset(10, 62)
-ScopeRow.BackgroundTransparency = 1
-ScopeRow.Parent = MainFrame
-
-local copyScope = "All"
-local ScopeBtn = Instance.new("TextButton")
-ScopeBtn.Size = UDim2.fromOffset(96, 22)
-ScopeBtn.Position = UDim2.fromOffset(0, 0)
-ScopeBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
-ScopeBtn.Text = "Scope: All"
-ScopeBtn.TextColor3 = Color3.fromRGB(165, 210, 255)
-ScopeBtn.TextSize = 10
-ScopeBtn.Font = Enum.Font.GothamBold
-ScopeBtn.Parent = ScopeRow
-Instance.new("UICorner", ScopeBtn).CornerRadius = UDim.new(0, 5)
-
-bindButton(ScopeBtn, function()
-	if copyScope == "All" then
-		copyScope = "Model"
-		ScopeBtn.Text = "Scope: Model"
-	elseif copyScope == "Model" then
-		copyScope = "Folder"
-		ScopeBtn.Text = "Scope: Folder"
-	else
-		copyScope = "All"
-		ScopeBtn.Text = "Scope: All"
-	end
-end)
-
+-- Input nama file JSON
 local FileNameBox = Instance.new("TextBox")
-FileNameBox.Size = UDim2.new(1, -102, 1, 0)
-FileNameBox.Position = UDim2.fromOffset(102, 0)
+FileNameBox.Size = UDim2.new(1, -20, 0, 22)
+FileNameBox.Position = UDim2.fromOffset(10, 62)
 FileNameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-FileNameBox.Text = "sl_building_full.json"
+FileNameBox.Text = "sl_workspace_all.json"
 FileNameBox.PlaceholderText = "Nama file .json"
 FileNameBox.TextColor3 = Color3.fromRGB(220, 225, 235)
-FileNameBox.TextSize = 10
+FileNameBox.TextSize = 11
 FileNameBox.Font = Enum.Font.Code
 FileNameBox.ClearTextOnFocus = false
-FileNameBox.Parent = ScopeRow
+FileNameBox.Parent = MainFrame
 Instance.new("UICorner", FileNameBox).CornerRadius = UDim.new(0, 5)
 
--- Pembuat 2 Console
+-- 2 Console di tengah
 local function createConsole(titleText, yPos, heightPx)
 	local boxFrame = Instance.new("Frame")
 	boxFrame.Size = UDim2.new(1, -20, 0, heightPx)
@@ -241,15 +209,15 @@ local function createConsole(titleText, yPos, heightPx)
 	end
 end
 
-local logCopy, clearCopyLog = createConsole("Console 1: Copy (All / Model / Folder + Nested)", 90, 88)
-local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite (Nested)", 183, 88)
+local logCopy, clearCopyLog = createConsole("Console 1: Copy All Workspace + Surfaces", 90, 88)
+local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite", 183, 88)
 
 -- Tombol tengah bawah
 local ActionButton = Instance.new("TextButton")
 ActionButton.Size = UDim2.fromOffset(190, 32)
 ActionButton.Position = UDim2.new(0.5, -95, 1, -39)
 ActionButton.BackgroundColor3 = Color3.fromRGB(46, 134, 92)
-ActionButton.Text = "Copy ke JSON"
+ActionButton.Text = "Copy All Workspace"
 ActionButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 ActionButton.TextSize = 12
 ActionButton.Font = Enum.Font.GothamBold
@@ -266,7 +234,7 @@ local function setTab(tabName)
 		CopyTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		ImportTabBtn.BackgroundColor3 = Color3.fromRGB(40, 44, 55)
 		ImportTabBtn.TextColor3 = Color3.fromRGB(190, 196, 210)
-		ActionButton.Text = "Copy ke JSON"
+		ActionButton.Text = "Copy All Workspace"
 		ActionButton.BackgroundColor3 = Color3.fromRGB(46, 134, 92)
 	else
 		ImportTabBtn.BackgroundColor3 = Color3.fromRGB(52, 96, 175)
@@ -360,7 +328,7 @@ local function isIgnoredRoot(inst)
 	if not inst or inst == Workspace or inst == Workspace.CurrentCamera then
 		return true
 	end
-	if inst.Name == "Baseplate" or inst.Name == "SL_AttachmentAdornee" then
+	if inst.Name == "SL_AttachmentAdornee" then
 		return true
 	end
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -385,7 +353,7 @@ local function canSerialize(inst, isTopLevel)
 	return okNew or inst:IsA("BasePart")
 end
 
--- Serialisasi rekursif semua jenis & isi di dalam isi
+-- Serialisasi rekursif semua jenis di Workspace + 6 sisi permukaan Part
 local function serializeNode(inst, isTopLevel)
 	if not canSerialize(inst, isTopLevel) then
 		return nil
@@ -422,6 +390,15 @@ local function serializeNode(inst, isTopLevel)
 		p.CanTouch = inst.CanTouch
 		p.CanQuery = inst.CanQuery
 		p.CastShadow = inst.CastShadow
+
+		-- Simpan 6 permukaan agar tidak berubah jadi Studs/Smooth secara acak
+		p.TopSurface = inst.TopSurface.Name
+		p.BottomSurface = inst.BottomSurface.Name
+		p.FrontSurface = inst.FrontSurface.Name
+		p.BackSurface = inst.BackSurface.Name
+		p.LeftSurface = inst.LeftSurface.Name
+		p.RightSurface = inst.RightSurface.Name
+
 		if inst:IsA("Part") then
 			p.Shape = inst.Shape.Name
 		elseif inst:IsA("MeshPart") then
@@ -504,50 +481,31 @@ local function sanitizeFileName(rawName, defaultName)
 	return n
 end
 
--- Copy ke JSON
+-- Copy ALL isi Workspace
 local function runCopyToJson()
 	clearCopyLog()
-	logCopy("[RUN] Memulai copy (" .. copyScope .. ")...")
+	local fileName = sanitizeFileName(FileNameBox.Text, "sl_workspace_all.json")
+	logCopy("[RUN] Copy ALL Workspace -> " .. fileName)
+
 	if type(writefile) ~= "function" then
 		logCopy("[ERROR] Executor tidak mendukung writefile().")
 		return
 	end
 
 	local exportedNodes = {}
-	if copyScope == "All" then
-		for _, child in ipairs(Workspace:GetChildren()) do
-			local node = serializeNode(child, true)
-			if node then
-				table.insert(exportedNodes, node)
-			end
-		end
-	elseif copyScope == "Model" then
-		for _, child in ipairs(Workspace:GetDescendants()) do
-			if child:IsA("Model") and not isIgnoredRoot(child) then
-				local node = serializeNode(child, false)
-				if node then
-					table.insert(exportedNodes, node)
-				end
-			end
-		end
-	elseif copyScope == "Folder" then
-		for _, child in ipairs(Workspace:GetDescendants()) do
-			if child:IsA("Folder") and not isIgnoredRoot(child) then
-				local node = serializeNode(child, false)
-				if node then
-					table.insert(exportedNodes, node)
-				end
-			end
+	for _, child in ipairs(Workspace:GetChildren()) do
+		local node = serializeNode(child, true)
+		if node then
+			table.insert(exportedNodes, node)
 		end
 	end
 
 	if #exportedNodes == 0 then
-		logCopy("[WARN] Tidak ada objek ditemukan untuk scope: " .. copyScope)
+		logCopy("[WARN] Tidak ada objek yang bisa disalin di Workspace.")
 		return
 	end
 
 	local totalNodes, totalParts, totalDecals = 0, 0, 0
-	local childSummary = {}
 	local function walkCount(list)
 		for _, item in ipairs(list) do
 			totalNodes += 1
@@ -556,9 +514,6 @@ local function runCopyToJson()
 			elseif item.ClassName == "Decal" or item.ClassName == "Texture" then
 				totalDecals += 1
 			end
-			if #childSummary < 6 then
-				table.insert(childSummary, item.Name .. "(" .. item.ClassName .. ")")
-			end
 			if type(item.Children) == "table" then
 				walkCount(item.Children)
 			end
@@ -566,31 +521,9 @@ local function runCopyToJson()
 	end
 	walkCount(exportedNodes)
 
-	local customText = (FileNameBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if (copyScope == "Model" or copyScope == "Folder") and customText == "" then
-		local limit = math.min(#exportedNodes, 15)
-		for i = 1, limit do
-			local singleNode = exportedNodes[i]
-			local singlePayload = {
-				version = "4.0",
-				scope = copyScope,
-				sourcePlaceId = game.PlaceId,
-				objects = { singleNode },
-			}
-			local okEnc, jStr = pcall(function() return HttpService:JSONEncode(singlePayload) end)
-			if okEnc then
-				local safeName = (singleNode.Name:gsub("[^%w_%-]", "_")) .. "_" .. copyScope .. "_" .. i .. ".json"
-				pcall(function() writefile(safeName, jStr) end)
-				logCopy("[OK] Saved: " .. safeName)
-			end
-		end
-		return
-	end
-
-	local fileName = sanitizeFileName(customText, "sl_building_full.json")
 	local payload = {
-		version = "4.0",
-		scope = copyScope,
+		version = "5.0",
+		scope = "AllWorkspace",
 		sourcePlaceId = game.PlaceId,
 		totalTopLevel = #exportedNodes,
 		totalNodes = totalNodes,
@@ -616,13 +549,9 @@ local function runCopyToJson()
 	end
 
 	logCopy("[OK] Tersimpan: " .. fileName)
-	logCopy("Objek: " .. #exportedNodes .. " | Part/Mesh: " .. totalParts .. " | Decal: " .. totalDecals)
-	if #childSummary > 0 then
-		logCopy("Isi: " .. table.concat(childSummary, ", "))
-	end
+	logCopy("Root: " .. #exportedNodes .. " | Total Node: " .. totalNodes .. " | Part: " .. totalParts .. " | Decal: " .. totalDecals)
 end
 
--- Build MeshPart dengan fallback CreateMeshPartAsync + GetMeshInfoServerFunction
 local function buildMeshPart(node)
 	local p = node.Props or {}
 	local meshIdStr = tostring(p.MeshId or "")
@@ -666,7 +595,14 @@ local function buildMeshPart(node)
 	return meshInst
 end
 
--- Rekonstruksi rekursif semua jenis & isi dalam isi
+local function applySurface(part, propName, surfaceName)
+	if surfaceName and Enum.SurfaceType[surfaceName] then
+		pcall(function()
+			part[propName] = Enum.SurfaceType[surfaceName]
+		end)
+	end
+end
+
 local function deserializeNode(node, parentInst, createdRoots, counterRef)
 	if type(node) ~= "table" or type(node.ClassName) ~= "string" then
 		return nil
@@ -712,6 +648,13 @@ local function deserializeNode(node, parentInst, createdRoots, counterRef)
 		inst.CanTouch = p.CanTouch ~= nil and p.CanTouch or true
 		inst.CanQuery = p.CanQuery ~= nil and p.CanQuery or true
 		inst.CastShadow = p.CastShadow ~= nil and p.CastShadow or true
+
+		applySurface(inst, "TopSurface", p.TopSurface)
+		applySurface(inst, "BottomSurface", p.BottomSurface)
+		applySurface(inst, "FrontSurface", p.FrontSurface)
+		applySurface(inst, "BackSurface", p.BackSurface)
+		applySurface(inst, "LeftSurface", p.LeftSurface)
+		applySurface(inst, "RightSurface", p.RightSurface)
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
 		inst.Texture = tostring(p.Texture or "")
 		if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
@@ -819,11 +762,10 @@ local function deserializeNode(node, parentInst, createdRoots, counterRef)
 	return inst
 end
 
--- Import ke SL Studio Lite
 local function runImportFromJson()
 	clearImportLog()
-	local fileName = sanitizeFileName(FileNameBox.Text, "sl_building_full.json")
-	logImport("[RUN] Membaca file: " .. fileName)
+	local fileName = sanitizeFileName(FileNameBox.Text, "sl_workspace_all.json")
+	logImport("[RUN] Import dari: " .. fileName)
 
 	if type(readfile) ~= "function" then
 		logImport("[ERROR] Executor tidak mendukung readfile().")
@@ -838,7 +780,7 @@ local function runImportFromJson()
 		return readfile(fileName)
 	end)
 	if not okRead or not rawContent then
-		logImport("[ERROR] Gagal membaca isi file JSON.")
+		logImport("[ERROR] Gagal membaca file JSON.")
 		return
 	end
 
