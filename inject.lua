@@ -10,6 +10,7 @@ local AssetService = game:GetService("AssetService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -40,7 +41,6 @@ MainStroke.Color = Color3.fromRGB(62, 70, 88)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Tombol Floating Open saat GUI ditutup
 local OpenFloatingBtn = Instance.new("TextButton")
 OpenFloatingBtn.Name = "OpenFloatingBtn"
 OpenFloatingBtn.Size = UDim2.fromOffset(108, 30)
@@ -97,7 +97,6 @@ local function makeDraggable(dragHandle, targetFrame)
 	end)
 end
 
--- Header & Tombol Close / Minimize
 local HeaderBar = Instance.new("Frame")
 HeaderBar.Size = UDim2.new(1, 0, 0, 28)
 HeaderBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
@@ -110,7 +109,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -64, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v8.2 // CR Map Studio"
+TitleLabel.Text = "SL Bridge v8.4 // CR Map Studio"
 TitleLabel.TextColor3 = Color3.fromRGB(238, 242, 250)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -156,15 +155,9 @@ local function bindButton(btn, callback)
 	btn.TouchTap:Connect(trigger)
 end
 
-bindButton(MinimizeBtn, function()
-	setGuiOpen(false)
-end)
-bindButton(CloseBtn, function()
-	setGuiOpen(false)
-end)
-bindButton(OpenFloatingBtn, function()
-	setGuiOpen(true)
-end)
+bindButton(MinimizeBtn, function() setGuiOpen(false) end)
+bindButton(CloseBtn, function() setGuiOpen(false) end)
+bindButton(OpenFloatingBtn, function() setGuiOpen(true) end)
 
 local function getDefaultMapFileName()
 	local placeName = "Place_" .. tostring(game.PlaceId)
@@ -197,7 +190,6 @@ local autoMapFile = getDefaultMapFileName()
 local isBusy = false
 local cancelRequested = false
 
--- 2 Tab Utama: 1. Copy Map | 2. Import Map
 local TabRow = Instance.new("Frame")
 TabRow.Size = UDim2.new(1, -20, 0, 26)
 TabRow.Position = UDim2.fromOffset(10, 34)
@@ -226,7 +218,6 @@ ImportTabBtn.Font = Enum.Font.GothamBold
 ImportTabBtn.Parent = TabRow
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Baris Mode Mesh + Nama File + Namai Map
 local ConfigRow = Instance.new("Frame")
 ConfigRow.Size = UDim2.new(1, -20, 0, 22)
 ConfigRow.Position = UDim2.fromOffset(10, 65)
@@ -599,7 +590,6 @@ local function clearLog()
 	LogScroll.CanvasSize = UDim2.fromOffset(0, 0)
 end
 
--- Tombol Tengah Bawah: Action + Batal
 local ActionButton = Instance.new("TextButton")
 ActionButton.Size = UDim2.fromOffset(150, 28)
 ActionButton.Position = UDim2.new(0.5, -155, 1, -34)
@@ -732,7 +722,7 @@ end
 bindButton(CopyTabBtn, function() switchTab("Copy") end)
 bindButton(ImportTabBtn, function() switchTab("Import") end)
 
--- ==================== SERIALIZER & PRECISION BUILDER ====================
+-- ==================== ALL TYPE, ALL PROPERTY & PUBLISH-SAFE ENGINE ====================
 local function vec3ToTable(v) return { v.X, v.Y, v.Z } end
 local function tableToVec3(t, fb)
 	if type(t) == "table" and #t >= 3 then
@@ -740,6 +730,7 @@ local function tableToVec3(t, fb)
 	end
 	return fb or Vector3.new(4, 1, 2)
 end
+
 local function cframeToComponents(cf) return { cf:GetComponents() } end
 local function componentsToCFrame(t)
 	if type(t) == "table" and #t >= 12 then
@@ -755,6 +746,7 @@ local function componentsToCFrame(t)
 	end
 	return CFrame.identity
 end
+
 local function color3ToTable(c) return { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) } end
 local function tableToColor3(t, fb)
 	if type(t) == "table" and #t >= 3 then
@@ -767,6 +759,14 @@ local function tableToColor3(t, fb)
 	return fb or Color3.fromRGB(163, 162, 165)
 end
 
+local function udim2ToTable(u) return { u.X.Scale, u.X.Offset, u.Y.Scale, u.Y.Offset } end
+local function tableToUdim2(t, fb)
+	if type(t) == "table" and #t >= 4 then
+		return UDim2.new(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0, tonumber(t[4]) or 0)
+	end
+	return fb or UDim2.fromOffset(100, 40)
+end
+
 local function encodeAttributeValue(val)
 	local t = typeof(val)
 	if t == "string" or t == "number" or t == "boolean" then
@@ -776,7 +776,9 @@ local function encodeAttributeValue(val)
 	elseif t == "Color3" then
 		return { kind = "Color3", value = color3ToTable(val) }
 	elseif t == "UDim2" then
-		return { kind = "UDim2", value = { val.X.Scale, val.X.Offset, val.Y.Scale, val.Y.Offset } }
+		return { kind = "UDim2", value = udim2ToTable(val) }
+	elseif t == "CFrame" then
+		return { kind = "CFrame", value = cframeToComponents(val) }
 	end
 	return nil
 end
@@ -789,8 +791,10 @@ local function decodeAttributeValue(entry)
 		return tableToVec3(entry.value)
 	elseif entry.kind == "Color3" then
 		return tableToColor3(entry.value)
-	elseif entry.kind == "UDim2" and type(entry.value) == "table" and #entry.value >= 4 then
-		return UDim2.new(entry.value[1], entry.value[2], entry.value[3], entry.value[4])
+	elseif entry.kind == "UDim2" then
+		return tableToUdim2(entry.value)
+	elseif entry.kind == "CFrame" then
+		return componentsToCFrame(entry.value)
 	end
 	return nil
 end
@@ -802,6 +806,18 @@ local BLOCKED_CLASSES = {
 	LocalScript = true,
 	ModuleScript = true,
 }
+
+local function safeGet(inst, propName)
+	local ok, val = pcall(function() return inst[propName] end)
+	if ok then return val end
+	return nil
+end
+
+local function safeSet(inst, propName, val)
+	if val == nil then return false end
+	local ok = pcall(function() inst[propName] = val end)
+	return ok
+end
 
 local function isIgnoredRoot(inst)
 	if not inst or inst == Workspace or inst == Workspace.CurrentCamera then
@@ -818,6 +834,15 @@ local function isIgnoredRoot(inst)
 	return false
 end
 
+local function canCreateClass(className, inst)
+	if type(className) ~= "string" or className == "" then return false end
+	local okNew = pcall(function()
+		local probe = Instance.new(className)
+		probe:Destroy()
+	end)
+	return okNew or (inst ~= nil and inst:IsA("BasePart"))
+end
+
 local function serializeNode(inst, isTopLevel)
 	if not inst or BLOCKED_CLASSES[inst.ClassName] then
 		return nil
@@ -825,11 +850,7 @@ local function serializeNode(inst, isTopLevel)
 	if isTopLevel and isIgnoredRoot(inst) then
 		return nil
 	end
-	local okNew = pcall(function()
-		local probe = Instance.new(inst.ClassName)
-		probe:Destroy()
-	end)
-	if not okNew and not inst:IsA("BasePart") then
+	if not canCreateClass(inst.ClassName, inst) then
 		return nil
 	end
 
@@ -839,10 +860,19 @@ local function serializeNode(inst, isTopLevel)
 		if enc then attrs[k] = enc end
 	end
 
+	local tags = {}
+	pcall(function()
+		for _, tagName in ipairs(CollectionService:GetTags(inst)) do
+			table.insert(tags, tagName)
+		end
+	end)
+
 	local node = {
 		Name = inst.Name,
 		ClassName = inst.ClassName,
+		Archivable = safeGet(inst, "Archivable") ~= false,
 		Attributes = attrs,
+		Tags = tags,
 		Props = {},
 		Children = {},
 	}
@@ -855,12 +885,12 @@ local function serializeNode(inst, isTopLevel)
 		p.Transparency = inst.Transparency
 		p.Reflectance = inst.Reflectance
 		p.Material = inst.Material.Name
-		p.MaterialVariant = inst.MaterialVariant
+		p.MaterialVariant = tostring(safeGet(inst, "MaterialVariant") or "")
 		p.Anchored = inst.Anchored
 		p.CanCollide = inst.CanCollide
-		p.CanTouch = inst.CanTouch
-		p.CanQuery = inst.CanQuery
-		p.CastShadow = inst.CastShadow
+		p.CanTouch = safeGet(inst, "CanTouch")
+		p.CanQuery = safeGet(inst, "CanQuery")
+		p.CastShadow = safeGet(inst, "CastShadow")
 		p.TopSurface = inst.TopSurface.Name
 		p.BottomSurface = inst.BottomSurface.Name
 		p.FrontSurface = inst.FrontSurface.Name
@@ -872,13 +902,21 @@ local function serializeNode(inst, isTopLevel)
 		elseif inst:IsA("MeshPart") then
 			p.MeshId = tostring(inst.MeshId)
 			p.TextureID = tostring(inst.TextureID)
+			p.DoubleSided = safeGet(inst, "DoubleSided")
 		end
+	elseif inst:IsA("Model") then
+		local pp = safeGet(inst, "PrimaryPart")
+		if pp then p.PrimaryPartName = pp.Name end
+		local okPiv, pivCf = pcall(function() return inst:GetPivot() end)
+		if okPiv and pivCf then p.PivotCFrame = cframeToComponents(pivCf) end
+		local msm = safeGet(inst, "ModelStreamingMode")
+		if msm then p.ModelStreamingMode = msm.Name end
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
 		p.Texture = tostring(inst.Texture)
 		p.Face = inst.Face.Name
 		p.Color3 = color3ToTable(inst.Color3)
 		p.Transparency = inst.Transparency
-		p.ZIndex = inst.ZIndex
+		p.ZIndex = safeGet(inst, "ZIndex")
 		if inst:IsA("Texture") then
 			p.StudsPerTileU = inst.StudsPerTileU
 			p.StudsPerTileV = inst.StudsPerTileV
@@ -892,35 +930,118 @@ local function serializeNode(inst, isTopLevel)
 		p.Scale = vec3ToTable(inst.Scale)
 		p.Offset = vec3ToTable(inst.Offset)
 		p.VertexColor = vec3ToTable(inst.VertexColor)
+	elseif inst:IsA("SurfaceAppearance") then
+		p.ColorMap = tostring(safeGet(inst, "ColorMap") or "")
+		p.NormalMap = tostring(safeGet(inst, "NormalMap") or "")
+		p.RoughnessMap = tostring(safeGet(inst, "RoughnessMap") or "")
+		p.MetalnessMap = tostring(safeGet(inst, "MetalnessMap") or "")
+		p.Color = color3ToTable(safeGet(inst, "Color") or Color3.fromRGB(255, 255, 255))
+		local am = safeGet(inst, "AlphaMode")
+		if am then p.AlphaMode = am.Name end
 	elseif inst:IsA("Attachment") then
 		p.CFrame = cframeToComponents(inst.CFrame)
-		p.Visible = inst.Visible
+		p.Visible = safeGet(inst, "Visible")
 	elseif inst:IsA("Light") then
 		p.Color = color3ToTable(inst.Color)
 		p.Brightness = inst.Brightness
-		p.Range = inst.Range
+		p.Range = safeGet(inst, "Range")
 		p.Shadows = inst.Shadows
 		p.Enabled = inst.Enabled
 		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
 			p.Angle = inst.Angle
 			p.Face = inst.Face.Name
 		end
+	elseif inst:IsA("Atmosphere") then
+		p.Density = safeGet(inst, "Density")
+		p.Offset = safeGet(inst, "Offset")
+		p.Color = color3ToTable(safeGet(inst, "Color") or Color3.fromRGB(199, 170, 107))
+		p.Decay = color3ToTable(safeGet(inst, "Decay") or Color3.fromRGB(92, 67, 45))
+		p.Glare = safeGet(inst, "Glare")
+		p.Haze = safeGet(inst, "Haze")
+	elseif inst:IsA("BloomEffect") then
+		p.Enabled = inst.Enabled
+		p.Intensity = inst.Intensity
+		p.Size = inst.Size
+		p.Threshold = inst.Threshold
+	elseif inst:IsA("BlurEffect") then
+		p.Enabled = inst.Enabled
+		p.Size = inst.Size
+	elseif inst:IsA("ColorCorrectionEffect") then
+		p.Enabled = inst.Enabled
+		p.Brightness = inst.Brightness
+		p.Contrast = inst.Contrast
+		p.Saturation = inst.Saturation
+		p.TintColor = color3ToTable(inst.TintColor)
+	elseif inst:IsA("SunRaysEffect") then
+		p.Enabled = inst.Enabled
+		p.Intensity = inst.Intensity
+		p.Spread = inst.Spread
 	elseif inst:IsA("Sound") then
 		p.SoundId = tostring(inst.SoundId)
 		p.Volume = inst.Volume
 		p.PlaybackSpeed = inst.PlaybackSpeed
 		p.Looped = inst.Looped
-	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
-		p.Text = inst.Text
-		p.TextColor3 = color3ToTable(inst.TextColor3)
-		p.TextSize = inst.TextSize
-		p.BackgroundTransparency = inst.BackgroundTransparency
+		p.RollOffMaxDistance = inst.RollOffMaxDistance
+		p.RollOffMinDistance = inst.RollOffMinDistance
+	elseif inst:IsA("ParticleEmitter") then
+		p.Texture = tostring(inst.Texture)
+		p.Rate = inst.Rate
+		p.Enabled = inst.Enabled
+		p.LightEmission = inst.LightEmission
+		p.LightInfluence = inst.LightInfluence
+	elseif inst:IsA("Beam") then
+		p.Texture = tostring(inst.Texture)
+		p.Width0 = inst.Width0
+		p.Width1 = inst.Width1
+		p.LightEmission = inst.LightEmission
+		p.FaceCamera = inst.FaceCamera
+	elseif inst:IsA("Trail") then
+		p.Texture = tostring(inst.Texture)
+		p.Lifetime = inst.Lifetime
+		p.MinLength = inst.MinLength
+		p.LightEmission = inst.LightEmission
+	elseif inst:IsA("GuiObject") then
+		p.Position = udim2ToTable(inst.Position)
+		p.Size = udim2ToTable(inst.Size)
+		p.AnchorPoint = vec3ToTable(Vector3.new(inst.AnchorPoint.X, inst.AnchorPoint.Y, 0))
 		p.BackgroundColor3 = color3ToTable(inst.BackgroundColor3)
-	elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-		p.Image = tostring(inst.Image)
-		p.ImageColor3 = color3ToTable(inst.ImageColor3)
-		p.ImageTransparency = inst.ImageTransparency
 		p.BackgroundTransparency = inst.BackgroundTransparency
+		p.BorderSizePixel = inst.BorderSizePixel
+		p.Visible = inst.Visible
+		p.ZIndex = inst.ZIndex
+		if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+			p.Text = inst.Text
+			p.TextColor3 = color3ToTable(inst.TextColor3)
+			p.TextSize = inst.TextSize
+			p.TextScaled = inst.TextScaled
+			p.Font = inst.Font.Name
+		elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+			p.Image = tostring(inst.Image)
+			p.ImageColor3 = color3ToTable(inst.ImageColor3)
+			p.ImageTransparency = inst.ImageTransparency
+		end
+	elseif inst:IsA("LayerCollector") then
+		p.Enabled = inst.Enabled
+		p.ResetOnSpawn = safeGet(inst, "ResetOnSpawn")
+	elseif inst:IsA("UICorner") then
+		local cr = inst.CornerRadius
+		p.CornerRadius = { cr.Scale, cr.Offset }
+	elseif inst:IsA("UIStroke") then
+		p.Color = color3ToTable(inst.Color)
+		p.Thickness = inst.Thickness
+		p.Transparency = inst.Transparency
+	elseif inst:IsA("ValueBase") then
+		local val = inst.Value
+		local tVal = typeof(val)
+		if tVal == "Color3" then
+			p.Value = color3ToTable(val)
+		elseif tVal == "Vector3" then
+			p.Value = vec3ToTable(val)
+		elseif tVal == "CFrame" then
+			p.Value = cframeToComponents(val)
+		else
+			p.Value = val
+		end
 	end
 
 	for _, child in ipairs(inst:GetChildren()) do
@@ -934,7 +1055,14 @@ end
 
 local function passesFilter(className)
 	local isMesh = (className == "MeshPart" or className == "SpecialMesh")
-	local isUi = (className == "Decal" or className == "Texture" or className == "TextLabel" or className == "TextButton" or className == "ImageLabel" or className == "ImageButton" or className == "ScreenGui" or className == "BillboardGui" or className == "SurfaceGui")
+	local isUi = (
+		className == "Decal" or className == "Texture" or
+		className == "TextLabel" or className == "TextButton" or className == "TextBox" or
+		className == "ImageLabel" or className == "ImageButton" or
+		className == "Frame" or className == "ScrollingFrame" or
+		className == "ScreenGui" or className == "BillboardGui" or className == "SurfaceGui" or
+		className == "UICorner" or className == "UIStroke" or className == "UIListLayout"
+	)
 	if isMesh then return includeMeshFilter end
 	if isUi then return includeUiFilter end
 	return includeOtherFilter
@@ -998,9 +1126,7 @@ end
 
 local function applySurface(part, propName, surfaceName)
 	if surfaceName and Enum.SurfaceType[surfaceName] then
-		pcall(function()
-			part[propName] = Enum.SurfaceType[surfaceName]
-		end)
+		safeSet(part, propName, Enum.SurfaceType[surfaceName])
 	end
 end
 
@@ -1008,9 +1134,9 @@ local function applyBasePartPrecision(inst, p)
 	if not inst:IsA("BasePart") then return end
 	inst.Anchored = (p.Anchored ~= nil) and (p.Anchored == true) or true
 	inst.CanCollide = (p.CanCollide ~= nil) and (p.CanCollide == true) or false
-	inst.CanTouch = (p.CanTouch ~= nil) and (p.CanTouch == true) or true
-	inst.CanQuery = (p.CanQuery ~= nil) and (p.CanQuery == true) or true
-	inst.CastShadow = (p.CastShadow ~= nil) and (p.CastShadow == true) or true
+	safeSet(inst, "CanTouch", (p.CanTouch ~= nil) and (p.CanTouch == true) or true)
+	safeSet(inst, "CanQuery", (p.CanQuery ~= nil) and (p.CanQuery == true) or true)
+	safeSet(inst, "CastShadow", (p.CastShadow ~= nil) and (p.CastShadow == true) or true)
 
 	if inst:IsA("Part") and p.Shape and Enum.PartType[p.Shape] then
 		inst.Shape = Enum.PartType[p.Shape]
@@ -1023,8 +1149,12 @@ local function applyBasePartPrecision(inst, p)
 		inst.Material = Enum.Material[p.Material]
 	end
 	if type(p.MaterialVariant) == "string" and p.MaterialVariant ~= "" then
-		pcall(function() inst.MaterialVariant = p.MaterialVariant end)
+		safeSet(inst, "MaterialVariant", p.MaterialVariant)
 	end
+	if inst:IsA("MeshPart") and p.DoubleSided ~= nil then
+		safeSet(inst, "DoubleSided", p.DoubleSided == true)
+	end
+
 	applySurface(inst, "TopSurface", p.TopSurface)
 	applySurface(inst, "BottomSurface", p.BottomSurface)
 	applySurface(inst, "FrontSurface", p.FrontSurface)
@@ -1034,18 +1164,11 @@ local function applyBasePartPrecision(inst, p)
 	inst.CFrame = componentsToCFrame(p.CFrame)
 end
 
-local function deserializeNode(node, parentInst, createdRoots, stats, deferredCFrames)
+local function deserializeNode(node, parentInst, createdRoots, stats, deferredCFrames, deferredModels)
 	if cancelRequested then return nil end
 	if type(node) ~= "table" or type(node.ClassName) ~= "string" then return nil end
 	if BLOCKED_CLASSES[node.ClassName] then return nil end
 	if not passesFilter(node.ClassName) then return nil end
-
-	-- Cegah error "SurfaceAppearance can only be parented to MeshParts"
-	if node.ClassName == "SurfaceAppearance" then
-		if fastMeshMode or not (parentInst and parentInst:IsA("MeshPart")) then
-			return nil
-		end
-	end
 
 	local p = node.Props or {}
 	local inst
@@ -1058,6 +1181,8 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 	end
 
 	inst.Name = tostring(node.Name or node.ClassName)
+	-- Pastikan Archivable aktif agar aman saat Save / Publish di Studio Lite
+	safeSet(inst, "Archivable", true)
 
 	if inst:IsA("BasePart") then
 		applyBasePartPrecision(inst, p)
@@ -1066,7 +1191,7 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 		if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
 		inst.Color3 = tableToColor3(p.Color3, Color3.fromRGB(255, 255, 255))
 		inst.Transparency = tonumber(p.Transparency) or 0
-		inst.ZIndex = tonumber(p.ZIndex) or 1
+		safeSet(inst, "ZIndex", tonumber(p.ZIndex) or 1)
 		if inst:IsA("Texture") then
 			inst.StudsPerTileU = tonumber(p.StudsPerTileU) or 2
 			inst.StudsPerTileV = tonumber(p.StudsPerTileV) or 2
@@ -1080,72 +1205,173 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 		inst.Scale = tableToVec3(p.Scale, Vector3.new(1, 1, 1))
 		inst.Offset = tableToVec3(p.Offset, Vector3.new(0, 0, 0))
 		inst.VertexColor = tableToVec3(p.VertexColor, Vector3.new(1, 1, 1))
+	elseif inst:IsA("SurfaceAppearance") then
+		if p.ColorMap and p.ColorMap ~= "" then safeSet(inst, "ColorMap", tostring(p.ColorMap)) end
+		if p.NormalMap and p.NormalMap ~= "" then safeSet(inst, "NormalMap", tostring(p.NormalMap)) end
+		if p.RoughnessMap and p.RoughnessMap ~= "" then safeSet(inst, "RoughnessMap", tostring(p.RoughnessMap)) end
+		if p.MetalnessMap and p.MetalnessMap ~= "" then safeSet(inst, "MetalnessMap", tostring(p.MetalnessMap)) end
+		safeSet(inst, "Color", tableToColor3(p.Color, Color3.fromRGB(255, 255, 255)))
+		if p.AlphaMode and Enum.AlphaMode[p.AlphaMode] then
+			safeSet(inst, "AlphaMode", Enum.AlphaMode[p.AlphaMode])
+		end
 	elseif inst:IsA("Attachment") then
 		inst.CFrame = componentsToCFrame(p.CFrame)
-		inst.Visible = p.Visible == true
+		safeSet(inst, "Visible", p.Visible == true)
 	elseif inst:IsA("Light") then
 		inst.Color = tableToColor3(p.Color, Color3.fromRGB(255, 255, 255))
 		inst.Brightness = tonumber(p.Brightness) or 1
-		inst.Range = tonumber(p.Range) or 8
+		safeSet(inst, "Range", tonumber(p.Range) or 8)
 		inst.Shadows = p.Shadows == true
 		inst.Enabled = p.Enabled ~= false
 		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
 			inst.Angle = tonumber(p.Angle) or 90
 			if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
 		end
+	elseif inst:IsA("Atmosphere") then
+		safeSet(inst, "Density", tonumber(p.Density) or 0.395)
+		safeSet(inst, "Offset", tonumber(p.Offset) or 0)
+		safeSet(inst, "Color", tableToColor3(p.Color, Color3.fromRGB(199, 170, 107)))
+		safeSet(inst, "Decay", tableToColor3(p.Decay, Color3.fromRGB(92, 67, 45)))
+		safeSet(inst, "Glare", tonumber(p.Glare) or 0)
+		safeSet(inst, "Haze", tonumber(p.Haze) or 0)
+	elseif inst:IsA("BloomEffect") then
+		inst.Enabled = p.Enabled ~= false
+		inst.Intensity = tonumber(p.Intensity) or 1
+		inst.Size = tonumber(p.Size) or 24
+		inst.Threshold = tonumber(p.Threshold) or 2
+	elseif inst:IsA("BlurEffect") then
+		inst.Enabled = p.Enabled ~= false
+		inst.Size = tonumber(p.Size) or 24
+	elseif inst:IsA("ColorCorrectionEffect") then
+		inst.Enabled = p.Enabled ~= false
+		inst.Brightness = tonumber(p.Brightness) or 0
+		inst.Contrast = tonumber(p.Contrast) or 0
+		inst.Saturation = tonumber(p.Saturation) or 0
+		inst.TintColor = tableToColor3(p.TintColor, Color3.fromRGB(255, 255, 255))
+	elseif inst:IsA("SunRaysEffect") then
+		inst.Enabled = p.Enabled ~= false
+		inst.Intensity = tonumber(p.Intensity) or 0.25
+		inst.Spread = tonumber(p.Spread) or 1
 	elseif inst:IsA("Sound") then
 		inst.SoundId = tostring(p.SoundId or "")
 		inst.Volume = tonumber(p.Volume) or 0.5
 		inst.PlaybackSpeed = tonumber(p.PlaybackSpeed) or 1
 		inst.Looped = p.Looped == true
-	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
-		inst.Text = tostring(p.Text or "")
-		inst.TextColor3 = tableToColor3(p.TextColor3, Color3.fromRGB(255, 255, 255))
-		inst.TextSize = tonumber(p.TextSize) or 14
-		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
+		if p.RollOffMaxDistance then inst.RollOffMaxDistance = tonumber(p.RollOffMaxDistance) or 10000 end
+		if p.RollOffMinDistance then inst.RollOffMinDistance = tonumber(p.RollOffMinDistance) or 10 end
+	elseif inst:IsA("ParticleEmitter") then
+		inst.Texture = tostring(p.Texture or "")
+		inst.Rate = tonumber(p.Rate) or 20
+		inst.Enabled = p.Enabled ~= false
+		inst.LightEmission = tonumber(p.LightEmission) or 0
+		inst.LightInfluence = tonumber(p.LightInfluence) or 1
+	elseif inst:IsA("Beam") then
+		inst.Texture = tostring(p.Texture or "")
+		inst.Width0 = tonumber(p.Width0) or 1
+		inst.Width1 = tonumber(p.Width1) or 1
+		inst.LightEmission = tonumber(p.LightEmission) or 0
+		inst.FaceCamera = p.FaceCamera == true
+	elseif inst:IsA("Trail") then
+		inst.Texture = tostring(p.Texture or "")
+		inst.Lifetime = tonumber(p.Lifetime) or 2
+		inst.MinLength = tonumber(p.MinLength) or 0.1
+		inst.LightEmission = tonumber(p.LightEmission) or 0
+	elseif inst:IsA("GuiObject") then
+		inst.Position = tableToUdim2(p.Position, UDim2.new())
+		inst.Size = tableToUdim2(p.Size, UDim2.fromOffset(100, 40))
+		local ap = tableToVec3(p.AnchorPoint, Vector3.zero)
+		inst.AnchorPoint = Vector2.new(ap.X, ap.Y)
 		inst.BackgroundColor3 = tableToColor3(p.BackgroundColor3, Color3.fromRGB(255, 255, 255))
-	elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-		inst.Image = tostring(p.Image or "")
-		inst.ImageColor3 = tableToColor3(p.ImageColor3, Color3.fromRGB(255, 255, 255))
-		inst.ImageTransparency = tonumber(p.ImageTransparency) or 0
 		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
+		inst.BorderSizePixel = tonumber(p.BorderSizePixel) or 0
+		inst.Visible = p.Visible ~= false
+		inst.ZIndex = tonumber(p.ZIndex) or 1
+		if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+			inst.Text = tostring(p.Text or "")
+			inst.TextColor3 = tableToColor3(p.TextColor3, Color3.fromRGB(255, 255, 255))
+			inst.TextSize = tonumber(p.TextSize) or 14
+			inst.TextScaled = p.TextScaled == true
+			if p.Font and Enum.Font[p.Font] then inst.Font = Enum.Font[p.Font] end
+		elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+			inst.Image = tostring(p.Image or "")
+			inst.ImageColor3 = tableToColor3(p.ImageColor3, Color3.fromRGB(255, 255, 255))
+			inst.ImageTransparency = tonumber(p.ImageTransparency) or 0
+		end
+	elseif inst:IsA("LayerCollector") then
+		inst.Enabled = p.Enabled ~= false
+		if p.ResetOnSpawn ~= nil then safeSet(inst, "ResetOnSpawn", p.ResetOnSpawn == true) end
+	elseif inst:IsA("UICorner") and type(p.CornerRadius) == "table" then
+		inst.CornerRadius = UDim.new(tonumber(p.CornerRadius[1]) or 0, tonumber(p.CornerRadius[2]) or 8)
+	elseif inst:IsA("UIStroke") then
+		inst.Color = tableToColor3(p.Color, Color3.fromRGB(255, 255, 255))
+		inst.Thickness = tonumber(p.Thickness) or 1
+		inst.Transparency = tonumber(p.Transparency) or 0
+	elseif inst:IsA("ValueBase") and p.Value ~= nil then
+		if inst:IsA("Color3Value") then
+			inst.Value = tableToColor3(p.Value, Color3.new(1, 1, 1))
+		elseif inst:IsA("Vector3Value") then
+			inst.Value = tableToVec3(p.Value, Vector3.zero)
+		elseif inst:IsA("CFrameValue") then
+			inst.Value = componentsToCFrame(p.Value)
+		else
+			safeSet(inst, "Value", p.Value)
+		end
 	end
 
 	if type(node.Attributes) == "table" then
 		for attrName, encEntry in pairs(node.Attributes) do
 			local decVal = decodeAttributeValue(encEntry)
 			if decVal ~= nil then
-				inst:SetAttribute(attrName, decVal)
+				pcall(function() inst:SetAttribute(attrName, decVal) end)
+			end
+		end
+	end
+
+	if type(node.Tags) == "table" then
+		for _, tagName in ipairs(node.Tags) do
+			if type(tagName) == "string" and tagName ~= "" then
+				pcall(function() CollectionService:AddTag(inst, tagName) end)
 			end
 		end
 	end
 
 	if inst:IsA("BasePart") or inst:IsA("Model") or inst:IsA("Folder") then
 		if inst:GetAttribute("SL_Anchored") == nil then
-			inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
+			pcall(function()
+				inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
+			end)
 		end
 		if inst:GetAttribute("SL_CanCollide") == nil then
-			inst:SetAttribute("SL_CanCollide", inst:IsA("BasePart") and inst.CanCollide or true)
+			pcall(function()
+				inst:SetAttribute("SL_CanCollide", inst:IsA("BasePart") and inst.CanCollide or true)
+			end)
 		end
 	end
 
 	if type(node.Children) == "table" then
 		for _, childNode in ipairs(node.Children) do
 			if cancelRequested then break end
-			deserializeNode(childNode, inst, nil, stats, deferredCFrames)
+			deserializeNode(childNode, inst, nil, stats, deferredCFrames, deferredModels)
 		end
 	end
 
-	if inst:IsA("Model") and not inst.PrimaryPart then
-		local firstPart = inst:FindFirstChildWhichIsA("BasePart", true)
-		if firstPart then inst.PrimaryPart = firstPart end
+	if inst:IsA("Model") and deferredModels then
+		table.insert(deferredModels, { model = inst, props = p })
 	end
 
 	if inst:IsA("BasePart") and deferredCFrames then
 		table.insert(deferredCFrames, { part = inst, cf = componentsToCFrame(p.CFrame) })
 	end
 
-	inst.Parent = parentInst or Workspace
+	-- Parent dengan pcall agar objek yang punya syarat parent tertentu tetap aman tanpa menghentikan build
+	local okParent = pcall(function()
+		inst.Parent = parentInst or Workspace
+	end)
+	if not okParent then
+		pcall(function() inst:Destroy() end)
+		return nil
+	end
+
 	stats.count += 1
 	stats.sinceYield += 1
 
@@ -1212,7 +1438,7 @@ local function runCopyMap()
 	for _, b in ipairs(bundles) do countNodes(b.objects) end
 
 	local payload = {
-		version = "8.2-CR",
+		version = "8.4-CR",
 		sourcePlaceId = game.PlaceId,
 		fileName = fileName,
 		totalItems = totalItems,
@@ -1264,6 +1490,7 @@ local function runImportMap()
 
 	local createdRoots = {}
 	local deferredCFrames = {}
+	local deferredModels = {}
 	local totalHint = tonumber(decoded.totalItems) or 500
 	local stats = { count = 0, sinceYield = 0, totalHint = math.max(totalHint, 1) }
 
@@ -1281,19 +1508,46 @@ local function runImportMap()
 
 			for _, node in ipairs(grp.objects or {}) do
 				if cancelRequested then break end
-				deserializeNode(node, parentTarget, createdRoots, stats, deferredCFrames)
+				deserializeNode(node, parentTarget, createdRoots, stats, deferredCFrames, deferredModels)
 			end
 		end
 	elseif type(decoded.objects) == "table" then
 		for _, node in ipairs(decoded.objects) do
 			if cancelRequested then break end
-			deserializeNode(node, Workspace, createdRoots, stats, deferredCFrames)
+			deserializeNode(node, Workspace, createdRoots, stats, deferredCFrames, deferredModels)
 		end
 	end
 
 	for _, item in ipairs(deferredCFrames) do
 		if item.part and item.part.Parent then
-			item.part.CFrame = item.cf
+			pcall(function()
+				item.part.CFrame = item.cf
+			end)
+		end
+	end
+
+	for _, mItem in ipairs(deferredModels) do
+		local mdl = mItem.model
+		local pr = mItem.props or {}
+		if mdl and mdl.Parent then
+			if not mdl.PrimaryPart then
+				local firstPart = mdl:FindFirstChildWhichIsA("BasePart", true)
+				if firstPart then mdl.PrimaryPart = firstPart end
+			end
+			if pr.PrimaryPartName and type(pr.PrimaryPartName) == "string" then
+				local foundByName = mdl:FindFirstChild(pr.PrimaryPartName, true)
+				if foundByName and foundByName:IsA("BasePart") then
+					mdl.PrimaryPart = foundByName
+				end
+			end
+			if pr.ModelStreamingMode and Enum.ModelStreamingMode[pr.ModelStreamingMode] then
+				safeSet(mdl, "ModelStreamingMode", Enum.ModelStreamingMode[pr.ModelStreamingMode])
+			end
+			if pr.PivotCFrame then
+				pcall(function()
+					mdl:PivotTo(componentsToCFrame(pr.PivotCFrame))
+				end)
+			end
 		end
 	end
 
