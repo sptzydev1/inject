@@ -28,26 +28,26 @@ ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.fromOffset(470, 355)
-MainFrame.Position = UDim2.new(0.5, -235, 0.5, -177)
-MainFrame.BackgroundColor3 = Color3.fromRGB(22, 25, 33)
+MainFrame.Size = UDim2.fromOffset(476, 360)
+MainFrame.Position = UDim2.new(0.5, -238, 0.5, -180)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Parent = ScreenGui
 
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(62, 70, 88)
+MainStroke.Color = Color3.fromRGB(66, 76, 98)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
 local OpenFloatingBtn = Instance.new("TextButton")
 OpenFloatingBtn.Name = "OpenFloatingBtn"
-OpenFloatingBtn.Size = UDim2.fromOffset(108, 30)
+OpenFloatingBtn.Size = UDim2.fromOffset(112, 30)
 OpenFloatingBtn.Position = UDim2.new(0, 14, 0.5, -15)
-OpenFloatingBtn.BackgroundColor3 = Color3.fromRGB(34, 42, 58)
+OpenFloatingBtn.BackgroundColor3 = Color3.fromRGB(32, 40, 56)
 OpenFloatingBtn.Text = "Open SL Bridge"
-OpenFloatingBtn.TextColor3 = Color3.fromRGB(235, 242, 255)
+OpenFloatingBtn.TextColor3 = Color3.fromRGB(238, 244, 255)
 OpenFloatingBtn.TextSize = 11
 OpenFloatingBtn.Font = Enum.Font.GothamBold
 OpenFloatingBtn.Visible = false
@@ -55,7 +55,7 @@ OpenFloatingBtn.ZIndex = 20
 OpenFloatingBtn.Parent = ScreenGui
 Instance.new("UICorner", OpenFloatingBtn).CornerRadius = UDim.new(0, 7)
 local OpenStroke = Instance.new("UIStroke")
-OpenStroke.Color = Color3.fromRGB(82, 130, 215)
+OpenStroke.Color = Color3.fromRGB(88, 138, 224)
 OpenStroke.Thickness = 1
 OpenStroke.Parent = OpenFloatingBtn
 
@@ -99,7 +99,7 @@ end
 
 local HeaderBar = Instance.new("Frame")
 HeaderBar.Size = UDim2.new(1, 0, 0, 28)
-HeaderBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+HeaderBar.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
 HeaderBar.BorderSizePixel = 0
 HeaderBar.Active = true
 HeaderBar.Parent = MainFrame
@@ -109,8 +109,8 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -64, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v8.5 // CR Map Studio"
-TitleLabel.TextColor3 = Color3.fromRGB(238, 242, 250)
+TitleLabel.Text = "SL Bridge v9.0 // Omnitype & Publish-Lock"
+TitleLabel.TextColor3 = Color3.fromRGB(240, 244, 252)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -272,7 +272,7 @@ end)
 
 -- ==================== TAB 1: COPY MAP ====================
 local CopyPanel = Instance.new("Frame")
-CopyPanel.Size = UDim2.new(1, -20, 0, 126)
+CopyPanel.Size = UDim2.new(1, -20, 0, 128)
 CopyPanel.Position = UDim2.fromOffset(10, 92)
 CopyPanel.BackgroundTransparency = 1
 CopyPanel.Parent = MainFrame
@@ -344,7 +344,7 @@ local function showServicePreview(svcEntry)
 	headerLbl.Parent = InspectScroll
 
 	local children = svcEntry.ref:GetChildren()
-	local maxShow = math.min(#children, 25)
+	local maxShow = math.min(#children, 30)
 	for i = 1, maxShow do
 		local item = children[i]
 		local lbl = Instance.new("TextLabel")
@@ -409,7 +409,7 @@ showServicePreview(TARGET_SERVICES[1])
 
 -- ==================== TAB 2: IMPORT MAP ====================
 local ImportPanel = Instance.new("Frame")
-ImportPanel.Size = UDim2.new(1, -20, 0, 126)
+ImportPanel.Size = UDim2.new(1, -20, 0, 128)
 ImportPanel.Position = UDim2.fromOffset(10, 92)
 ImportPanel.BackgroundTransparency = 1
 ImportPanel.Visible = false
@@ -497,7 +497,7 @@ Instance.new("UICorner", RefreshFilesBtn).CornerRadius = UDim.new(0, 4)
 -- ==================== PROGRESS BAR + LOG CONSOLE ====================
 local ProgressBg = Instance.new("Frame")
 ProgressBg.Size = UDim2.new(1, -20, 0, 14)
-ProgressBg.Position = UDim2.fromOffset(10, 224)
+ProgressBg.Position = UDim2.fromOffset(10, 226)
 ProgressBg.BackgroundColor3 = Color3.fromRGB(15, 18, 24)
 ProgressBg.BorderSizePixel = 0
 ProgressBg.Parent = MainFrame
@@ -533,8 +533,8 @@ local function setProgress(current, total, statusText)
 end
 
 local LogBox = Instance.new("Frame")
-LogBox.Size = UDim2.new(1, -20, 0, 74)
-LogBox.Position = UDim2.fromOffset(10, 242)
+LogBox.Size = UDim2.new(1, -20, 0, 76)
+LogBox.Position = UDim2.fromOffset(10, 244)
 LogBox.BackgroundColor3 = Color3.fromRGB(14, 16, 21)
 LogBox.BorderSizePixel = 0
 LogBox.Parent = MainFrame
@@ -722,7 +722,7 @@ end
 bindButton(CopyTabBtn, function() switchTab("Copy") end)
 bindButton(ImportTabBtn, function() switchTab("Import") end)
 
--- ==================== PRECISION SERIALIZER & BUILDER (v8.5) ====================
+-- ==================== OMNITYPE SERIALIZER & PUBLISH-SAFE BUILDER (v9.0) ====================
 local function vec3ToTable(v) return { v.X, v.Y, v.Z } end
 local function tableToVec3(t, fb)
 	if type(t) == "table" and #t >= 3 then
@@ -1028,6 +1028,16 @@ local function serializeNode(inst, isTopLevel)
 		p.Color = color3ToTable(inst.Color)
 		p.Thickness = inst.Thickness
 		p.Transparency = inst.Transparency
+	elseif inst:IsA("UIPadding") then
+		p.PaddingTop = { inst.PaddingTop.Scale, inst.PaddingTop.Offset }
+		p.PaddingBottom = { inst.PaddingBottom.Scale, inst.PaddingBottom.Offset }
+		p.PaddingLeft = { inst.PaddingLeft.Scale, inst.PaddingLeft.Offset }
+		p.PaddingRight = { inst.PaddingRight.Scale, inst.PaddingRight.Offset }
+	elseif inst:IsA("UIScale") then
+		p.Scale = inst.Scale
+	elseif inst:IsA("UIListLayout") or inst:IsA("UIGridLayout") then
+		p.Padding = { inst.Padding.Scale, inst.Padding.Offset }
+		p.SortOrder = inst.SortOrder.Name
 	elseif inst:IsA("ValueBase") then
 		local val = inst.Value
 		local tVal = typeof(val)
@@ -1059,7 +1069,8 @@ local function passesFilter(className)
 		className == "ImageLabel" or className == "ImageButton" or
 		className == "Frame" or className == "ScrollingFrame" or
 		className == "ScreenGui" or className == "BillboardGui" or className == "SurfaceGui" or
-		className == "UICorner" or className == "UIStroke" or className == "UIListLayout"
+		className == "UICorner" or className == "UIStroke" or className == "UIPadding" or
+		className == "UIScale" or className == "UIListLayout" or className == "UIGridLayout"
 	)
 	if isMesh then return includeMeshFilter end
 	if isUi then return includeUiFilter end
@@ -1304,6 +1315,16 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredMo
 		inst.Color = tableToColor3(p.Color, Color3.fromRGB(255, 255, 255))
 		inst.Thickness = tonumber(p.Thickness) or 1
 		inst.Transparency = tonumber(p.Transparency) or 0
+	elseif inst:IsA("UIPadding") then
+		if type(p.PaddingTop) == "table" then inst.PaddingTop = UDim.new(tonumber(p.PaddingTop[1]) or 0, tonumber(p.PaddingTop[2]) or 0) end
+		if type(p.PaddingBottom) == "table" then inst.PaddingBottom = UDim.new(tonumber(p.PaddingBottom[1]) or 0, tonumber(p.PaddingBottom[2]) or 0) end
+		if type(p.PaddingLeft) == "table" then inst.PaddingLeft = UDim.new(tonumber(p.PaddingLeft[1]) or 0, tonumber(p.PaddingLeft[2]) or 0) end
+		if type(p.PaddingRight) == "table" then inst.PaddingRight = UDim.new(tonumber(p.PaddingRight[1]) or 0, tonumber(p.PaddingRight[2]) or 0) end
+	elseif inst:IsA("UIScale") then
+		safeSet(inst, "Scale", tonumber(p.Scale) or 1)
+	elseif inst:IsA("UIListLayout") or inst:IsA("UIGridLayout") then
+		if type(p.Padding) == "table" then inst.Padding = UDim.new(tonumber(p.Padding[1]) or 0, tonumber(p.Padding[2]) or 0) end
+		if p.SortOrder and Enum.SortOrder[p.SortOrder] then safeSet(inst, "SortOrder", Enum.SortOrder[p.SortOrder]) end
 	elseif inst:IsA("ValueBase") and p.Value ~= nil then
 		if inst:IsA("Color3Value") then
 			inst.Value = tableToColor3(p.Value, Color3.new(1, 1, 1))
@@ -1365,7 +1386,6 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredMo
 		return nil
 	end
 
-	-- Re-apply CFrame tepat setelah Parent agar tidak bergeser oleh parent/child
 	if inst:IsA("BasePart") and p.CFrame then
 		pcall(function()
 			inst.CFrame = componentsToCFrame(p.CFrame)
@@ -1438,7 +1458,7 @@ local function runCopyMap()
 	for _, b in ipairs(bundles) do countNodes(b.objects) end
 
 	local payload = {
-		version = "8.5-CR",
+		version = "9.0-OMNI",
 		sourcePlaceId = game.PlaceId,
 		fileName = fileName,
 		totalItems = totalItems,
