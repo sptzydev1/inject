@@ -1,7 +1,7 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.9 - iOS Fix + DARK WHITE + EDITOR       ║
-    ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  iOS Safe  ║
+    ║   IKYY PROJECT IMPORTER v4.11 - FULL EXPLORER SL SEARCH + EDITOR   ║
+    ║   1. Search List File Internal  |  2. Search Teks SL / Audio / Anim  ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
@@ -656,6 +656,7 @@ local function scanDeep(folder, depth, results, seen)
 end
 
 local activeScanSource = "None"
+local scannedAllFiles = {}
 
 local function scanIkyyAllFiles()
     local results, seen = {}, {}
@@ -683,6 +684,268 @@ local function scanIkyyAllFiles()
     end
 
     activeScanSource = (#matchedPaths > 0) and matchedPaths[1] or "PathNotFound"
+    return results
+end
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- FULL EXPLORER + SL CONTENT, AUDIO & ANIMATION SCANNER
+-- ═══════════════════════════════════════════════════════════════════════
+local EXPLORER_SERVICE_MAP = {
+    { service = "Workspace", labelID = "Workspace" },
+    { service = "Players", labelID = "Pemain" },
+    { service = "Lighting", labelID = "Pencahayaan" },
+    { service = "ReplicatedFirst", labelID = "Direplikasi Pertama Kali" },
+    { service = "ReplicatedStorage", labelID = "ReplicatedStorage" },
+    { service = "SoundService", labelID = "Layanan Suara" },
+    { service = "StarterGui", labelID = "GUI Pemula" },
+    { service = "StarterPack", labelID = "Paket Pemula" },
+    { service = "StarterPlayer", labelID = "Pemain Pemula" },
+    { service = "Teams", labelID = "Tim" },
+    { service = "TextChatService", labelID = "Layanan Obrolan Teks" },
+    { service = "ServerScriptService", labelID = "Layanan Skrip Server" },
+    { service = "ServerStorage", labelID = "Penyimpanan Server" },
+    { service = "UIDragDetectorService", labelID = "Layanan Detektor Drag UID" }
+}
+
+local function formatExplorerPath(inst, labelID)
+    local full = inst:GetFullName()
+    local parts = string.split(full, ".")
+    if #parts > 0 and labelID and labelID ~= "" and labelID ~= parts[1] then
+        parts[1] = parts[1] .. " (" .. labelID .. ")"
+    end
+    return table.concat(parts, " > ")
+end
+
+local function extractAssetIdsFromLine(line, kind)
+    local ids = {}
+    local seen = {}
+    local lowerLine = string.lower(line or "")
+    local hasAudioHint = lowerLine:find("sound", 1, true) or lowerLine:find("audio", 1, true) or lowerLine:find("sfx", 1, true) or lowerLine:find("music", 1, true)
+    local hasAnimHint = lowerLine:find("anim", 1, true) or lowerLine:find("keyframe", 1, true) or lowerLine:find("emote", 1, true) or lowerLine:find("pose", 1, true)
+
+    local function pushId(idStr)
+        local cleanId = tostring(idStr or ""):match("%d+")
+        if cleanId and #cleanId >= 4 and not seen[cleanId] then
+            seen[cleanId] = true
+            table.insert(ids, cleanId)
+        end
+    end
+
+    for rbxId in line:gmatch("rbxassetid://(%d+)") do
+        pushId(rbxId)
+    end
+    for assetId in line:gmatch("id=(%d+)") do
+        pushId(assetId)
+    end
+    for numId in line:gmatch("[%s:=%(%[\"'](%d%d%d%d%d%d+)[%s%)%],\"';]") do
+        if kind == "AUDIO" and hasAudioHint then
+            pushId(numId)
+        elseif kind == "ANIM" and hasAnimHint then
+            pushId(numId)
+        elseif not kind then
+            pushId(numId)
+        end
+    end
+    return ids
+end
+
+local function detectMediaKind(line, instClass)
+    local lower = string.lower(line or "")
+    local cls = string.lower(instClass or "")
+    if cls == "sound" or lower:find("soundid", 1, true) or lower:find("sound", 1, true) or lower:find("audio", 1, true) then
+        return "AUDIO"
+    end
+    if cls == "animation" or lower:find("animationid", 1, true) or lower:find("anim", 1, true) then
+        return "ANIM"
+    end
+    return "TEXT"
+end
+
+local function collectSLSearchTargets()
+    local targets = {}
+    local seenKeys = {}
+
+    local function addTarget(entry)
+        local key = tostring(entry.path or "") .. "|" .. tostring(entry.title or "")
+        if seenKeys[key] then return end
+        seenKeys[key] = true
+        table.insert(targets, entry)
+    end
+
+    -- 1. Scan semua lokasi di Penjelajah / Explorer
+    for _, mapEntry in ipairs(EXPLORER_SERVICE_MAP) do
+        local okSvc, svc = pcall(function() return game:GetService(mapEntry.service) end)
+        if okSvc and svc then
+            local okDesc, desc = pcall(function() return svc:GetDescendants() end)
+            if okDesc and desc then
+                for _, inst in ipairs(desc) do
+                    local prettyPath = formatExplorerPath(inst, mapEntry.labelID)
+                    if inst:IsA("LuaSourceContainer") then
+                        local src = getLatestContainerSource(inst) or ""
+                        addTarget({
+                            title = inst.Name,
+                            path = prettyPath,
+                            sourceText = src,
+                            instClass = inst.ClassName,
+                            fileInfo = {
+                                name = inst.Name,
+                                path = (_G.IKYY_EXPORT_TARGETS[inst] and _G.IKYY_EXPORT_TARGETS[inst].path) or ("Delta/Delta/Workspace/ikyy/" .. inst.Name),
+                                ftype = inst.ClassName
+                            }
+                        })
+                    elseif inst:IsA("Sound") then
+                        local sid = tostring(inst.SoundId or "")
+                        addTarget({
+                            title = inst.Name,
+                            path = prettyPath,
+                            sourceText = "-- SoundId: " .. sid,
+                            instClass = "Sound",
+                            forcedKind = "AUDIO",
+                            assetId = sid:match("%d+") or sid
+                        })
+                    elseif inst:IsA("Animation") then
+                        local aid = tostring(inst.AnimationId or "")
+                        addTarget({
+                            title = inst.Name,
+                            path = prettyPath,
+                            sourceText = "-- AnimationId: " .. aid,
+                            instClass = "Animation",
+                            forcedKind = "ANIM",
+                            assetId = aid:match("%d+") or aid
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2. Riwayat _G.IKYY_RAW_SOURCES
+    for inst, rawSrc in pairs(_G.IKYY_RAW_SOURCES) do
+        if type(rawSrc) == "string" and #rawSrc > 0 then
+            local fullPath = (typeof(inst) == "Instance" and inst.Parent) and formatExplorerPath(inst, "") or ("RAW_SOURCE:" .. tostring(inst))
+            local title = (typeof(inst) == "Instance") and inst.Name or tostring(inst)
+            addTarget({
+                title = title,
+                path = fullPath,
+                sourceText = rawSrc,
+                instClass = (typeof(inst) == "Instance") and inst.ClassName or "Source",
+                fileInfo = {
+                    name = title,
+                    path = (_G.IKYY_EXPORT_TARGETS[inst] and _G.IKYY_EXPORT_TARGETS[inst].path) or ("Delta/Delta/Workspace/ikyy/" .. title),
+                    ftype = (typeof(inst) == "Instance") and inst.ClassName or "LUA"
+                }
+            })
+        end
+    end
+
+    -- 3. Semua file internal hasil scan folder ikyy
+    for _, f in ipairs(scannedAllFiles) do
+        local data = safeReadFile(f.path)
+        if type(data) == "string" and #data > 0 then
+            local clean = data:gsub("%z+$", "")
+            local okSrc, map = pcall(parseRBXMForSources, data)
+            if okSrc and type(map) == "table" then
+                local parts = {}
+                for subPath, subSrc in pairs(map) do
+                    table.insert(parts, "-- [" .. subPath .. "]\n" .. subSrc)
+                end
+                if #parts > 0 then
+                    clean = table.concat(parts, "\n\n")
+                end
+            end
+            addTarget({
+                title = f.name,
+                path = f.path,
+                sourceText = clean,
+                instClass = f.ftype,
+                fileInfo = f
+            })
+        end
+    end
+
+    return targets
+end
+
+local function searchSLContents(queryText, filterMode)
+    local q = string.lower((queryText or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    local targets = collectSLSearchTargets()
+    local results = {}
+
+    for _, item in ipairs(targets) do
+        local src = item.sourceText or ""
+        local lines = string.split(src, "\n")
+        local matchedAnyLine = false
+
+        for lineNo, rawLine in ipairs(lines) do
+            local line = rawLine:gsub("\r", "")
+            local lowerLine = string.lower(line)
+            local kind = item.forcedKind or detectMediaKind(line, item.instClass)
+            local ids = item.assetId and {item.assetId} or extractAssetIdsFromLine(line, kind)
+
+            local matchesQuery = (q == "")
+                or string.find(lowerLine, q, 1, true) ~= nil
+                or string.find(string.lower(item.title or ""), q, 1, true) ~= nil
+                or string.find(string.lower(item.path or ""), q, 1, true) ~= nil
+
+            if q ~= "" and filterMode == "AUDIO" then
+                matchesQuery = matchesQuery and (kind == "AUDIO" or #ids > 0 or string.find(lowerLine, "sound", 1, true) ~= nil or string.find(lowerLine, "audio", 1, true) ~= nil)
+            elseif q == "" and filterMode == "AUDIO" then
+                matchesQuery = (kind == "AUDIO" or (#ids > 0 and string.find(lowerLine, "anim", 1, true) == nil))
+            elseif q ~= "" and filterMode == "ANIM" then
+                matchesQuery = matchesQuery and (kind == "ANIM" or #ids > 0 or string.find(lowerLine, "anim", 1, true) ~= nil)
+            elseif q == "" and filterMode == "ANIM" then
+                matchesQuery = (kind == "ANIM" or (#ids > 0 and string.find(lowerLine, "sound", 1, true) == nil))
+            end
+
+            if matchesQuery then
+                local trimmed = line:gsub("^%s+", "")
+                if #trimmed > 0 or #ids > 0 then
+                    local idLabel = (#ids > 0) and ("ID: " .. table.concat(ids, ", ")) or ""
+                    local snippet = (#trimmed > 0) and trimmed or idLabel
+                    table.insert(results, {
+                        title = item.title,
+                        path = item.path,
+                        lineNo = lineNo,
+                        kind = kind,
+                        ids = ids,
+                        idLabel = idLabel,
+                        snippet = snippet,
+                        fullSource = src,
+                        fileInfo = item.fileInfo or {
+                            name = item.title,
+                            path = item.path,
+                            ftype = item.instClass or "SL"
+                        }
+                    })
+                    matchedAnyLine = true
+                    if #results >= 140 then
+                        return results
+                    end
+                end
+            end
+        end
+
+        if not matchedAnyLine and q ~= "" and filterMode == "ALL" then
+            if string.find(string.lower(item.path or ""), q, 1, true) or string.find(string.lower(item.title or ""), q, 1, true) then
+                table.insert(results, {
+                    title = item.title,
+                    path = item.path,
+                    lineNo = 1,
+                    kind = item.forcedKind or "TEXT",
+                    ids = item.assetId and {item.assetId} or {},
+                    idLabel = item.assetId and ("ID: " .. item.assetId) or "",
+                    snippet = "Cocok pada nama/jalur: " .. tostring(item.path),
+                    fullSource = src,
+                    fileInfo = item.fileInfo or {
+                        name = item.title,
+                        path = item.path,
+                        ftype = item.instClass or "SL"
+                    }
+                })
+            end
+        end
+    end
+
     return results
 end
 
@@ -789,7 +1052,7 @@ end)
 
 -- HEADER BAR (TANPA TOMBOL MINIMIZE / CLOSE)
 local TitleBar = Instance.new("Frame", Main)
-TitleBar.Size = UDim2.new(1, 0, 0, 48)
+TitleBar.Size = UDim2.new(1, 0, 0, 44)
 TitleBar.BackgroundColor3 = COLORS.panel
 TitleBar.BorderSizePixel = 0
 TitleBar.ClipsDescendants = true
@@ -802,35 +1065,69 @@ HeaderLine.BackgroundTransparency = 0.5
 HeaderLine.BorderSizePixel = 0
 
 local TitleIcon = Instance.new("ImageLabel", TitleBar)
-TitleIcon.Size = UDim2.new(0, 20, 0, 20)
-TitleIcon.Position = UDim2.new(0, 11, 0.5, -10)
+TitleIcon.Size = UDim2.new(0, 18, 0, 18)
+TitleIcon.Position = UDim2.new(0, 10, 0.5, -9)
 TitleIcon.BackgroundColor3 = COLORS.panelSoft
 TitleIcon.BorderSizePixel = 0
-addCorner(TitleIcon, 8)
+addCorner(TitleIcon, 7)
 TitleIcon.Image = getIcon("PACKAGE")
 TitleIcon.ImageColor3 = COLORS.text
 
 local TitleText = Instance.new("TextLabel", TitleBar)
-TitleText.Size = UDim2.new(1, -44, 0, 16)
-TitleText.Position = UDim2.new(0, 37, 0, 8)
+TitleText.Size = UDim2.new(1, -40, 0, 15)
+TitleText.Position = UDim2.new(0, 34, 0, 7)
 TitleText.BackgroundTransparency = 1
 TitleText.Text = "IKYY PROJECT  •  DARK WHITE"
 TitleText.TextColor3 = COLORS.text
 TitleText.Font = Enum.Font.GothamBold
-TitleText.TextSize = 11
+TitleText.TextSize = 10
 TitleText.TextXAlignment = Enum.TextXAlignment.Left
 TitleText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local TitleSubtitle = Instance.new("TextLabel", TitleBar)
-TitleSubtitle.Size = UDim2.new(1, -44, 0, 13)
-TitleSubtitle.Position = UDim2.new(0, 37, 0, 25)
+TitleSubtitle.Size = UDim2.new(1, -40, 0, 12)
+TitleSubtitle.Position = UDim2.new(0, 34, 0, 23)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "iOS AUTO SCAN  •  DELTA -> DELTA -> WORKSPACE -> IKYY"
+TitleSubtitle.Text = "1. FILE LIST SEARCH  •  2. SL CONTENT / AUDIO / ANIM SEARCH"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
-TitleSubtitle.TextSize = 8
+TitleSubtitle.TextSize = 7
 TitleSubtitle.TextXAlignment = Enum.TextXAlignment.Left
 TitleSubtitle.TextTruncate = Enum.TextTruncate.AtEnd
+
+-- TAB BAR (FILES | SEARCH)
+local TabBar = Instance.new("Frame", Main)
+TabBar.Size = UDim2.new(1, -18, 0, 25)
+TabBar.Position = UDim2.new(0, 9, 0, 48)
+TabBar.BackgroundColor3 = COLORS.panel
+TabBar.BorderSizePixel = 0
+TabBar.ClipsDescendants = true
+addCorner(TabBar, 10)
+addStroke(TabBar, COLORS.line, 1, 0.35)
+
+local FilesTabBtn = Instance.new("TextButton", TabBar)
+FilesTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
+FilesTabBtn.Position = UDim2.new(0, 2, 0, 2)
+FilesTabBtn.BackgroundColor3 = COLORS.accent
+FilesTabBtn.BorderSizePixel = 0
+FilesTabBtn.Text = "FILES (INTERNAL)"
+FilesTabBtn.TextColor3 = COLORS.accentInk
+FilesTabBtn.Font = Enum.Font.GothamBold
+FilesTabBtn.TextSize = 7
+FilesTabBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(FilesTabBtn, 8)
+
+local SearchTabBtn = Instance.new("TextButton", TabBar)
+SearchTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
+SearchTabBtn.Position = UDim2.new(0.5, 1, 0, 2)
+SearchTabBtn.BackgroundColor3 = COLORS.panelSoft
+SearchTabBtn.BorderSizePixel = 0
+SearchTabBtn.Text = "SEARCH (SL SCAN)"
+SearchTabBtn.TextColor3 = COLORS.text
+SearchTabBtn.Font = Enum.Font.GothamBold
+SearchTabBtn.TextSize = 7
+SearchTabBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(SearchTabBtn, 8)
 
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
@@ -849,21 +1146,22 @@ UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragToggle = false end
 end)
 
--- MAIN CONTENT AREA
+-- MAIN CONTENT AREA (FILES TAB)
 local Content = Instance.new("Frame", Main)
 Content.Name = "ImportFilePage"
-Content.Size = UDim2.new(1, -18, 1, -88)
-Content.Position = UDim2.new(0, 9, 0, 55)
+Content.Size = UDim2.new(1, -18, 1, -110)
+Content.Position = UDim2.new(0, 9, 0, 77)
 Content.BackgroundColor3 = COLORS.panel
 Content.BorderSizePixel = 0
 Content.ClipsDescendants = true
+Content.Visible = true
 addCorner(Content, 14)
 addStroke(Content, COLORS.line, 1, 0.35)
 
 -- REFRESH ALL FILES & EXPORT BUTTONS
 local ScanBtn = Instance.new("Frame", Content)
-ScanBtn.Size = UDim2.new(0.62, -11, 0, 30)
-ScanBtn.Position = UDim2.new(0, 8, 0, 8)
+ScanBtn.Size = UDim2.new(0.62, -11, 0, 28)
+ScanBtn.Position = UDim2.new(0, 8, 0, 7)
 ScanBtn.BackgroundColor3 = COLORS.accent
 ScanBtn.BorderSizePixel = 0
 ScanBtn.ClipsDescendants = true
@@ -893,8 +1191,8 @@ ScanClick.BackgroundTransparency = 1
 ScanClick.Text = ""
 
 local ExportOpenBtn = Instance.new("Frame", Content)
-ExportOpenBtn.Size = UDim2.new(0.38, -8, 0, 30)
-ExportOpenBtn.Position = UDim2.new(0.62, 0, 0, 8)
+ExportOpenBtn.Size = UDim2.new(0.38, -8, 0, 28)
+ExportOpenBtn.Position = UDim2.new(0.62, 0, 0, 7)
 ExportOpenBtn.BackgroundColor3 = COLORS.panelSoft
 ExportOpenBtn.BorderSizePixel = 0
 ExportOpenBtn.ClipsDescendants = true
@@ -916,23 +1214,23 @@ ExportOpenClick.Size = UDim2.new(1, 0, 1, 0)
 ExportOpenClick.BackgroundTransparency = 1
 ExportOpenClick.Text = ""
 
--- SEARCH FILE LIST BAR
+-- SEARCH 1: SEARCH LIST FILE PADA INTERNAL
 local SearchBoxFrame = Instance.new("Frame", Content)
-SearchBoxFrame.Size = UDim2.new(1, -16, 0, 26)
-SearchBoxFrame.Position = UDim2.new(0, 8, 0, 43)
+SearchBoxFrame.Size = UDim2.new(1, -16, 0, 24)
+SearchBoxFrame.Position = UDim2.new(0, 8, 0, 40)
 SearchBoxFrame.BackgroundColor3 = COLORS.panelSoft
 SearchBoxFrame.BorderSizePixel = 0
 SearchBoxFrame.ClipsDescendants = true
-addCorner(SearchBoxFrame, 10)
+addCorner(SearchBoxFrame, 9)
 addStroke(SearchBoxFrame, COLORS.line, 1, 0.4)
 
 local SearchInput = Instance.new("TextBox", SearchBoxFrame)
-SearchInput.Size = UDim2.new(1, -32, 1, 0)
+SearchInput.Size = UDim2.new(1, -30, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
 SearchInput.ClearTextOnFocus = false
 SearchInput.Text = ""
-SearchInput.PlaceholderText = "Cari file di ikyy..."
+SearchInput.PlaceholderText = "[1] Cari list file internal (ikyy)..."
 SearchInput.TextColor3 = COLORS.text
 SearchInput.PlaceholderColor3 = COLORS.dim
 SearchInput.Font = Enum.Font.GothamMedium
@@ -940,20 +1238,20 @@ SearchInput.TextSize = 8
 SearchInput.TextXAlignment = Enum.TextXAlignment.Left
 
 local ClearSearchBtn = Instance.new("TextButton", SearchBoxFrame)
-ClearSearchBtn.Size = UDim2.new(0, 20, 0, 18)
-ClearSearchBtn.Position = UDim2.new(1, -23, 0.5, -9)
+ClearSearchBtn.Size = UDim2.new(0, 18, 0, 16)
+ClearSearchBtn.Position = UDim2.new(1, -21, 0.5, -8)
 ClearSearchBtn.BackgroundColor3 = COLORS.panelRaised
 ClearSearchBtn.BorderSizePixel = 0
 ClearSearchBtn.Text = "X"
 ClearSearchBtn.TextColor3 = COLORS.text
 ClearSearchBtn.Font = Enum.Font.GothamBold
 ClearSearchBtn.TextSize = 8
-addCorner(ClearSearchBtn, 7)
+addCorner(ClearSearchBtn, 6)
 
--- SCROLL LIST
+-- SCROLL LIST (FILES TAB)
 local Scroll = Instance.new("ScrollingFrame", Content)
-Scroll.Size = UDim2.new(1, -16, 1, -80)
-Scroll.Position = UDim2.new(0, 8, 0, 74)
+Scroll.Size = UDim2.new(1, -16, 1, -74)
+Scroll.Position = UDim2.new(0, 8, 0, 69)
 Scroll.BackgroundTransparency = 1
 Scroll.BorderSizePixel = 0
 Scroll.ScrollBarThickness = 3
@@ -966,9 +1264,9 @@ local Layout = Instance.new("UIListLayout", Scroll)
 Layout.Padding = UDim.new(0, 6)
 Layout.SortOrder = Enum.SortOrder.LayoutOrder
 
--- EMPTY STATE FRAME
+-- EMPTY STATE FRAME (FILES TAB)
 local EmptyFrame = Instance.new("Frame", Scroll)
-EmptyFrame.Size = UDim2.new(1, 0, 0, 134)
+EmptyFrame.Size = UDim2.new(1, 0, 0, 126)
 EmptyFrame.BackgroundColor3 = COLORS.panelSoft
 EmptyFrame.BorderSizePixel = 0
 EmptyFrame.ClipsDescendants = true
@@ -976,15 +1274,15 @@ addCorner(EmptyFrame, 12)
 addStroke(EmptyFrame, COLORS.line, 1, 0.4)
 
 local EmptyIcon = Instance.new("ImageLabel", EmptyFrame)
-EmptyIcon.Size = UDim2.new(0, 24, 0, 24)
-EmptyIcon.Position = UDim2.new(0.5, -12, 0, 16)
+EmptyIcon.Size = UDim2.new(0, 22, 0, 22)
+EmptyIcon.Position = UDim2.new(0.5, -11, 0, 14)
 EmptyIcon.BackgroundTransparency = 1
 EmptyIcon.Image = getIcon("FOLDER")
 EmptyIcon.ImageColor3 = COLORS.text
 
 local EmptyLabel = Instance.new("TextLabel", EmptyFrame)
-EmptyLabel.Size = UDim2.new(1, -20, 0, 42)
-EmptyLabel.Position = UDim2.new(0, 10, 0, 46)
+EmptyLabel.Size = UDim2.new(1, -20, 0, 40)
+EmptyLabel.Position = UDim2.new(0, 10, 0, 42)
 EmptyLabel.BackgroundTransparency = 1
 EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
 EmptyLabel.TextColor3 = COLORS.muted
@@ -994,7 +1292,7 @@ EmptyLabel.TextWrapped = true
 
 local EmptyCaption = Instance.new("TextLabel", EmptyFrame)
 EmptyCaption.Size = UDim2.new(1, -20, 0, 14)
-EmptyCaption.Position = UDim2.new(0, 10, 1, -20)
+EmptyCaption.Position = UDim2.new(0, 10, 1, -19)
 EmptyCaption.BackgroundTransparency = 1
 EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  iOS ALL FILES"
 EmptyCaption.TextColor3 = COLORS.dim
@@ -1003,14 +1301,149 @@ EmptyCaption.TextSize = 7
 EmptyCaption.TextXAlignment = Enum.TextXAlignment.Center
 EmptyCaption.TextTruncate = Enum.TextTruncate.AtEnd
 
+-- SEARCH 2: SEARCH TEKS SCAN SL + AUDIO ID + ANIMATION ID
+local SearchPage = Instance.new("Frame", Main)
+SearchPage.Name = "SearchSLPage"
+SearchPage.Size = UDim2.new(1, -18, 1, -110)
+SearchPage.Position = UDim2.new(0, 9, 0, 77)
+SearchPage.BackgroundColor3 = COLORS.panel
+SearchPage.BorderSizePixel = 0
+SearchPage.ClipsDescendants = true
+SearchPage.Visible = false
+addCorner(SearchPage, 14)
+addStroke(SearchPage, COLORS.line, 1, 0.35)
+
+local SLQueryBar = Instance.new("Frame", SearchPage)
+SLQueryBar.Size = UDim2.new(1, -16, 0, 25)
+SLQueryBar.Position = UDim2.new(0, 8, 0, 7)
+SLQueryBar.BackgroundColor3 = COLORS.panelSoft
+SLQueryBar.BorderSizePixel = 0
+SLQueryBar.ClipsDescendants = true
+addCorner(SLQueryBar, 9)
+addStroke(SLQueryBar, COLORS.line, 1, 0.4)
+
+local SLQueryInput = Instance.new("TextBox", SLQueryBar)
+SLQueryInput.Size = UDim2.new(1, -66, 1, 0)
+SLQueryInput.Position = UDim2.new(0, 8, 0, 0)
+SLQueryInput.BackgroundTransparency = 1
+SLQueryInput.ClearTextOnFocus = false
+SLQueryInput.Text = ""
+SLQueryInput.PlaceholderText = "[2] Scan teks SL (cth: lisensi) / audio / anim..."
+SLQueryInput.TextColor3 = COLORS.text
+SLQueryInput.PlaceholderColor3 = COLORS.dim
+SLQueryInput.Font = Enum.Font.GothamMedium
+SLQueryInput.TextSize = 8
+SLQueryInput.TextXAlignment = Enum.TextXAlignment.Left
+
+local SLRunSearchBtn = Instance.new("TextButton", SLQueryBar)
+SLRunSearchBtn.Size = UDim2.new(0, 38, 0, 17)
+SLRunSearchBtn.Position = UDim2.new(1, -60, 0.5, -8.5)
+SLRunSearchBtn.BackgroundColor3 = COLORS.accent
+SLRunSearchBtn.BorderSizePixel = 0
+SLRunSearchBtn.Text = "CARI"
+SLRunSearchBtn.TextColor3 = COLORS.accentInk
+SLRunSearchBtn.Font = Enum.Font.GothamBold
+SLRunSearchBtn.TextSize = 7
+SLRunSearchBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(SLRunSearchBtn, 6)
+
+local SLClearBtn = Instance.new("TextButton", SLQueryBar)
+SLClearBtn.Size = UDim2.new(0, 18, 0, 17)
+SLClearBtn.Position = UDim2.new(1, -20, 0.5, -8.5)
+SLClearBtn.BackgroundColor3 = COLORS.panelRaised
+SLClearBtn.BorderSizePixel = 0
+SLClearBtn.Text = "X"
+SLClearBtn.TextColor3 = COLORS.text
+SLClearBtn.Font = Enum.Font.GothamBold
+SLClearBtn.TextSize = 7
+addCorner(SLClearBtn, 6)
+
+-- FILTER BAR (ALL | AUDIO | ANIM)
+local FilterBar = Instance.new("Frame", SearchPage)
+FilterBar.Size = UDim2.new(1, -16, 0, 22)
+FilterBar.Position = UDim2.new(0, 8, 0, 36)
+FilterBar.BackgroundTransparency = 1
+FilterBar.ClipsDescendants = true
+
+local FilterAllBtn = Instance.new("TextButton", FilterBar)
+FilterAllBtn.Size = UDim2.new(0.34, -3, 1, 0)
+FilterAllBtn.Position = UDim2.new(0, 0, 0, 0)
+FilterAllBtn.BackgroundColor3 = COLORS.accent
+FilterAllBtn.BorderSizePixel = 0
+FilterAllBtn.Text = "ALL"
+FilterAllBtn.TextColor3 = COLORS.accentInk
+FilterAllBtn.Font = Enum.Font.GothamBold
+FilterAllBtn.TextSize = 7
+FilterAllBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(FilterAllBtn, 7)
+
+local FilterAudioBtn = Instance.new("TextButton", FilterBar)
+FilterAudioBtn.Size = UDim2.new(0.33, -3, 1, 0)
+FilterAudioBtn.Position = UDim2.new(0.34, 1.5, 0, 0)
+FilterAudioBtn.BackgroundColor3 = COLORS.panelSoft
+FilterAudioBtn.BorderSizePixel = 0
+FilterAudioBtn.Text = "AUDIO ID"
+FilterAudioBtn.TextColor3 = COLORS.text
+FilterAudioBtn.Font = Enum.Font.GothamBold
+FilterAudioBtn.TextSize = 7
+FilterAudioBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(FilterAudioBtn, 7)
+addStroke(FilterAudioBtn, COLORS.line, 1, 0.3)
+
+local FilterAnimBtn = Instance.new("TextButton", FilterBar)
+FilterAnimBtn.Size = UDim2.new(0.33, -3, 1, 0)
+FilterAnimBtn.Position = UDim2.new(0.67, 3, 0, 0)
+FilterAnimBtn.BackgroundColor3 = COLORS.panelSoft
+FilterAnimBtn.BorderSizePixel = 0
+FilterAnimBtn.Text = "ANIM ID"
+FilterAnimBtn.TextColor3 = COLORS.text
+FilterAnimBtn.Font = Enum.Font.GothamBold
+FilterAnimBtn.TextSize = 7
+FilterAnimBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(FilterAnimBtn, 7)
+addStroke(FilterAnimBtn, COLORS.line, 1, 0.3)
+
+local SearchScroll = Instance.new("ScrollingFrame", SearchPage)
+SearchScroll.Size = UDim2.new(1, -16, 1, -67)
+SearchScroll.Position = UDim2.new(0, 8, 0, 62)
+SearchScroll.BackgroundTransparency = 1
+SearchScroll.BorderSizePixel = 0
+SearchScroll.ScrollBarThickness = 3
+SearchScroll.ScrollBarImageColor3 = COLORS.text
+SearchScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SearchScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+SearchScroll.ElasticBehavior = Enum.ElasticBehavior.Always
+
+local SearchLayout = Instance.new("UIListLayout", SearchScroll)
+SearchLayout.Padding = UDim.new(0, 6)
+SearchLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local SearchEmptyFrame = Instance.new("Frame", SearchScroll)
+SearchEmptyFrame.Size = UDim2.new(1, 0, 0, 120)
+SearchEmptyFrame.BackgroundColor3 = COLORS.panelSoft
+SearchEmptyFrame.BorderSizePixel = 0
+SearchEmptyFrame.ClipsDescendants = true
+addCorner(SearchEmptyFrame, 12)
+addStroke(SearchEmptyFrame, COLORS.line, 1, 0.4)
+
+local SearchEmptyLabel = Instance.new("TextLabel", SearchEmptyFrame)
+SearchEmptyLabel.Size = UDim2.new(1, -18, 1, -16)
+SearchEmptyLabel.Position = UDim2.new(0, 9, 0, 8)
+SearchEmptyLabel.BackgroundTransparency = 1
+SearchEmptyLabel.Text = "Ketik teks (misal: lisensi) lalu tekan CARI,\natau pilih AUDIO ID / ANIM ID untuk scan seluruh Penjelajah & SL."
+SearchEmptyLabel.TextColor3 = COLORS.muted
+SearchEmptyLabel.Font = Enum.Font.GothamMedium
+SearchEmptyLabel.TextSize = 8
+SearchEmptyLabel.TextWrapped = true
+
 -- STATS BAR
 local StatsBar = Instance.new("Frame", Main)
-StatsBar.Size = UDim2.new(1, -18, 0, 25)
-StatsBar.Position = UDim2.new(0, 9, 1, -31)
+StatsBar.Size = UDim2.new(1, -18, 0, 24)
+StatsBar.Position = UDim2.new(0, 9, 1, -30)
 StatsBar.BackgroundColor3 = COLORS.panelSoft
 StatsBar.BorderSizePixel = 0
 StatsBar.ClipsDescendants = true
-addCorner(StatsBar, 11)
+addCorner(StatsBar, 10)
 addStroke(StatsBar, COLORS.line, 1, 0.4)
 
 local StatsDot = Instance.new("Frame", StatsBar)
@@ -1294,12 +1727,12 @@ addCorner(EditorCloseBtn, 10)
 
 local activeEditingFile = nil
 
-local function openFileEditor(fileInfo)
+local function openFileEditor(fileInfo, fallbackSource)
     if not fileInfo then return end
     activeEditingFile = fileInfo
     local raw = safeReadFile(fileInfo.path)
     if type(raw) ~= "string" then
-        raw = ""
+        raw = fallbackSource or ""
     end
     raw = raw:gsub("%z+$", "")
     EditorTitle.Text = "EDIT: " .. tostring(fileInfo.name)
@@ -1523,244 +1956,159 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- ═══════════════════════════════════════════════════════════════════════
--- RBX SCRIPT VAULT INTEGRATION (https://rbx-script-viewer.vercel.app)
--- ═══════════════════════════════════════════════════════════════════════
-local VAULT_BASE_URL = "https://rbx-script-viewer.vercel.app"
-local VAULT_VENDOR_FILES = {
-    "/vendor/fzstd.js",
-    "/vendor/ByteReader.js",
-    "/vendor/Instance.js",
-    "/vendor/BinaryParser.js"
-}
+-- SEARCH RESULT CARD BUILDER
+local activeSearchFilter = "ALL"
 
-local function checkVaultAssets()
-    local available = {}
-    for _, relPath in ipairs(VAULT_VENDOR_FILES) do
-        local body, status = httpRequest(VAULT_BASE_URL .. relPath, "GET")
-        if body and (not status or (status >= 200 and status < 300)) then
-            table.insert(available, relPath)
-        end
-    end
-    return available
-end
+local function buildSearchResultCard(res)
+    local card = Instance.new("Frame", SearchScroll)
+    card.Name = "SearchCard"
+    card.Size = UDim2.new(1, 0, 0, 64)
+    card.BackgroundColor3 = COLORS.panelSoft
+    card.BorderSizePixel = 0
+    card.ClipsDescendants = true
+    addCorner(card, 11)
+    addStroke(card, COLORS.line, 1, 0.35)
 
-local function extractScriptsFromVaultData(data)
-    local extracted = {}
-    if type(data) ~= "string" or #data == 0 then
-        return extracted, "Data file kosong"
-    end
-    local ok, srcMapOrErr = pcall(parseRBXMForSources, data)
-    if not ok then
-        return extracted, tostring(srcMapOrErr)
-    end
-    for scriptPath, srcText in pairs(srcMapOrErr or {}) do
-        if type(srcText) == "string" and #srcText > 0 then
-            table.insert(extracted, {
-                path = scriptPath,
-                source = srcText:gsub("%z+$", "")
-            })
+    local badge = Instance.new("Frame", card)
+    badge.Size = UDim2.new(0, 38, 0, 16); badge.Position = UDim2.new(0, 8, 0, 7)
+    badge.BackgroundColor3 = COLORS.panelRaised
+    badge.BorderSizePixel = 0
+    badge.ClipsDescendants = true
+    addCorner(badge, 6)
+    addStroke(badge, COLORS.line, 1, 0.35)
+
+    local badgeText = Instance.new("TextLabel", badge)
+    badgeText.Size = UDim2.new(1, -4, 1, 0)
+    badgeText.Position = UDim2.new(0, 2, 0, 0)
+    badgeText.BackgroundTransparency = 1
+    badgeText.Text = res.kind
+    badgeText.TextColor3 = COLORS.text
+    badgeText.Font = Enum.Font.GothamBold; badgeText.TextSize = 7
+    badgeText.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local lineLbl = Instance.new("TextLabel", card)
+    lineLbl.Size = UDim2.new(1, -148, 0, 14); lineLbl.Position = UDim2.new(0, 50, 0, 8)
+    lineLbl.BackgroundTransparency = 1
+    local metaInfo = string.format("L%d  %s", res.lineNo or 1, res.idLabel or "")
+    lineLbl.Text = metaInfo
+    lineLbl.TextColor3 = COLORS.text; lineLbl.Font = Enum.Font.GothamBold
+    lineLbl.TextSize = 8; lineLbl.TextXAlignment = Enum.TextXAlignment.Left
+    lineLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local snipLbl = Instance.new("TextLabel", card)
+    snipLbl.Size = UDim2.new(1, -104, 0, 14); snipLbl.Position = UDim2.new(0, 8, 0, 25)
+    snipLbl.BackgroundTransparency = 1
+    snipLbl.Text = res.snippet or ""
+    snipLbl.TextColor3 = COLORS.muted; snipLbl.Font = Enum.Font.Code
+    snipLbl.TextSize = 8; snipLbl.TextXAlignment = Enum.TextXAlignment.Left
+    snipLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local pathLbl = Instance.new("TextLabel", card)
+    pathLbl.Size = UDim2.new(1, -104, 0, 14); pathLbl.Position = UDim2.new(0, 8, 0, 41)
+    pathLbl.BackgroundTransparency = 1
+    pathLbl.Text = "Letak: " .. tostring(res.path or "")
+    pathLbl.TextColor3 = COLORS.dim; pathLbl.Font = Enum.Font.GothamMedium
+    pathLbl.TextSize = 7; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
+    pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local copyBtn = Instance.new("TextButton", card)
+    copyBtn.Size = UDim2.new(0, 42, 0, 22); copyBtn.Position = UDim2.new(1, -96, 0.5, -11)
+    copyBtn.BackgroundColor3 = COLORS.panelRaised
+    copyBtn.BorderSizePixel = 0
+    copyBtn.Text = "COPY"
+    copyBtn.TextColor3 = COLORS.text
+    copyBtn.Font = Enum.Font.GothamBold
+    copyBtn.TextSize = 7
+    copyBtn.TextTruncate = Enum.TextTruncate.AtEnd
+    addCorner(copyBtn, 8)
+    addStroke(copyBtn, COLORS.line, 1, 0.35)
+
+    copyBtn.MouseButton1Click:Connect(function()
+        local toCopy = (#res.ids > 0 and table.concat(res.ids, ", ")) or tostring(res.path or "")
+        if setclipboard then
+            pcall(setclipboard, toCopy)
+            notify("TERSALIN", toCopy, COLORS.success)
+        else
+            notify("INFO", toCopy, COLORS.text)
         end
-    end
-    table.sort(extracted, function(a, b)
-        return tostring(a.path) < tostring(b.path)
     end)
-    return extracted, nil
-end
 
-local VaultOverlay = Instance.new("Frame", UI)
-VaultOverlay.Name = "RbxScriptVaultModal"
-VaultOverlay.Size = UDim2.new(1, 0, 1, 0)
-VaultOverlay.BackgroundColor3 = COLORS.overlay
-VaultOverlay.BackgroundTransparency = COLORS.overlayTrans
-VaultOverlay.BorderSizePixel = 0
-VaultOverlay.ZIndex = 230
-VaultOverlay.Visible = false
+    local editBtn = Instance.new("TextButton", card)
+    editBtn.Size = UDim2.new(0, 42, 0, 22); editBtn.Position = UDim2.new(1, -50, 0.5, -11)
+    editBtn.BackgroundColor3 = COLORS.accent
+    editBtn.BorderSizePixel = 0
+    editBtn.Text = "EDIT"
+    editBtn.TextColor3 = COLORS.accentInk
+    editBtn.Font = Enum.Font.GothamBold
+    editBtn.TextSize = 7
+    editBtn.TextTruncate = Enum.TextTruncate.AtEnd
+    addCorner(editBtn, 8)
 
-local VaultBox = Instance.new("Frame", VaultOverlay)
-VaultBox.Size = UDim2.new(0, 330, 0, 310)
-VaultBox.Position = UDim2.new(0.5, -165, 0.5, -155)
-VaultBox.BackgroundColor3 = COLORS.panel
-VaultBox.BorderSizePixel = 0
-VaultBox.ClipsDescendants = true
-VaultBox.ZIndex = 231
-addCorner(VaultBox, 16)
-addStroke(VaultBox, COLORS.line, 1.4, 0.14)
-
-local VaultTitle = Instance.new("TextLabel", VaultBox)
-VaultTitle.Size = UDim2.new(1, -20, 0, 16)
-VaultTitle.Position = UDim2.new(0, 10, 0, 10)
-VaultTitle.BackgroundTransparency = 1
-VaultTitle.Text = "RBX SCRIPT VAULT VIEWER"
-VaultTitle.TextColor3 = COLORS.text
-VaultTitle.Font = Enum.Font.GothamBold
-VaultTitle.TextSize = 10
-VaultTitle.TextXAlignment = Enum.TextXAlignment.Left
-VaultTitle.TextTruncate = Enum.TextTruncate.AtEnd
-VaultTitle.ZIndex = 232
-
-local VaultSub = Instance.new("TextLabel", VaultBox)
-VaultSub.Size = UDim2.new(1, -20, 0, 14)
-VaultSub.Position = UDim2.new(0, 10, 0, 26)
-VaultSub.BackgroundTransparency = 1
-VaultSub.Text = VAULT_BASE_URL
-VaultSub.TextColor3 = COLORS.muted
-VaultSub.Font = Enum.Font.GothamMedium
-VaultSub.TextSize = 8
-VaultSub.TextXAlignment = Enum.TextXAlignment.Left
-VaultSub.TextTruncate = Enum.TextTruncate.AtEnd
-VaultSub.ZIndex = 232
-
-local VaultList = Instance.new("ScrollingFrame", VaultBox)
-VaultList.Size = UDim2.new(1, -20, 0, 92)
-VaultList.Position = UDim2.new(0, 10, 0, 44)
-VaultList.BackgroundColor3 = COLORS.panelSoft
-VaultList.BorderSizePixel = 0
-VaultList.ScrollBarThickness = 3
-VaultList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-VaultList.ZIndex = 232
-addCorner(VaultList, 10)
-addStroke(VaultList, COLORS.line, 1, 0.35)
-
-local VaultListLayout = Instance.new("UIListLayout", VaultList)
-VaultListLayout.Padding = UDim.new(0, 4)
-VaultListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-
-local VaultPreviewScroll = Instance.new("ScrollingFrame", VaultBox)
-VaultPreviewScroll.Size = UDim2.new(1, -20, 0, 112)
-VaultPreviewScroll.Position = UDim2.new(0, 10, 0, 142)
-VaultPreviewScroll.BackgroundColor3 = COLORS.shell
-VaultPreviewScroll.BorderSizePixel = 0
-VaultPreviewScroll.ScrollBarThickness = 3
-VaultPreviewScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
-VaultPreviewScroll.ScrollingDirection = Enum.ScrollingDirection.XY
-VaultPreviewScroll.ZIndex = 232
-addCorner(VaultPreviewScroll, 10)
-addStroke(VaultPreviewScroll, COLORS.line, 1, 0.35)
-
-local VaultPreviewBox = Instance.new("TextBox", VaultPreviewScroll)
-VaultPreviewBox.Size = UDim2.new(1, -12, 1, -12)
-VaultPreviewBox.Position = UDim2.new(0, 6, 0, 6)
-VaultPreviewBox.BackgroundTransparency = 1
-VaultPreviewBox.ClearTextOnFocus = false
-VaultPreviewBox.MultiLine = true
-VaultPreviewBox.TextEditable = false
-VaultPreviewBox.TextWrapped = false
-VaultPreviewBox.Text = "-- Pilih script di atas untuk melihat source"
-VaultPreviewBox.TextColor3 = COLORS.text
-VaultPreviewBox.Font = Enum.Font.Code
-VaultPreviewBox.TextSize = 8
-VaultPreviewBox.TextXAlignment = Enum.TextXAlignment.Left
-VaultPreviewBox.TextYAlignment = Enum.TextYAlignment.Top
-VaultPreviewBox.ZIndex = 233
-
-local selectedVaultItem = nil
-
-local VaultSaveLuaBtn = Instance.new("TextButton", VaultBox)
-VaultSaveLuaBtn.Size = UDim2.new(0.62, -14, 0, 28)
-VaultSaveLuaBtn.Position = UDim2.new(0, 10, 1, -36)
-VaultSaveLuaBtn.BackgroundColor3 = COLORS.accent
-VaultSaveLuaBtn.BorderSizePixel = 0
-VaultSaveLuaBtn.Text = "SAVE .LUA"
-VaultSaveLuaBtn.TextColor3 = COLORS.accentInk
-VaultSaveLuaBtn.Font = Enum.Font.GothamBold
-VaultSaveLuaBtn.TextSize = 8
-VaultSaveLuaBtn.ZIndex = 232
-addCorner(VaultSaveLuaBtn, 10)
-
-local VaultCloseBtn = Instance.new("TextButton", VaultBox)
-VaultCloseBtn.Size = UDim2.new(0.38, -10, 0, 28)
-VaultCloseBtn.Position = UDim2.new(0.62, 4, 1, -36)
-VaultCloseBtn.BackgroundColor3 = COLORS.panelRaised
-VaultCloseBtn.BorderSizePixel = 0
-VaultCloseBtn.Text = "TUTUP"
-VaultCloseBtn.TextColor3 = COLORS.muted
-VaultCloseBtn.Font = Enum.Font.GothamBold
-VaultCloseBtn.TextSize = 8
-VaultCloseBtn.ZIndex = 232
-addCorner(VaultCloseBtn, 10)
-
-VaultCloseBtn.MouseButton1Click:Connect(function()
-    VaultOverlay.Visible = false
-end)
-
-VaultSaveLuaBtn.MouseButton1Click:Connect(function()
-    if not selectedVaultItem then
-        notify("VAULT", "Pilih salah satu script terlebih dahulu.", COLORS.warn)
-        return
-    end
-    local cleanName = tostring(selectedVaultItem.path):gsub("[^%w_%-]", "_") .. ".lua"
-    local targetPath = "Delta/Delta/Workspace/ikyy/" .. cleanName
-    local ok, msg = writeFileSafe(targetPath, selectedVaultItem.source)
-    notify(ok and "SAVE .LUA BERHASIL" or "SAVE GAGAL", msg, ok and COLORS.success or COLORS.danger)
-end)
-
-local function openVaultModalForFile(fileInfo)
-    for _, c in ipairs(VaultList:GetChildren()) do
-        if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
-    end
-    selectedVaultItem = nil
-    VaultPreviewBox.Text = "-- Memuat source dari " .. tostring(fileInfo.name) .. "..."
-    VaultOverlay.Visible = true
-
-    task.spawn(function()
-        local assetsOk = checkVaultAssets()
-        local raw = safeReadFile(fileInfo.path)
-        local list, err = extractScriptsFromVaultData(raw)
-
-        VaultSub.Text = string.format("Vault Host: %d/4 vendor reachable | %d scripts", #assetsOk, #list)
-
-        if err then
-            VaultPreviewBox.Text = "-- Gagal parse: " .. tostring(err)
-            return
-        end
-
-        if #list == 0 then
-            VaultPreviewBox.Text = "-- Tidak ada property Source/ContentText terbaca pada file ini."
-            return
-        end
-
-        for idx, item in ipairs(list) do
-            local btn = Instance.new("TextButton", VaultList)
-            btn.Size = UDim2.new(1, -8, 0, 24)
-            btn.BackgroundColor3 = COLORS.panelRaised
-            btn.BorderSizePixel = 0
-            btn.Text = item.path
-            btn.TextColor3 = COLORS.text
-            btn.Font = Enum.Font.GothamMedium
-            btn.TextSize = 8
-            btn.TextXAlignment = Enum.TextXAlignment.Left
-            btn.TextTruncate = Enum.TextTruncate.AtEnd
-            btn.ZIndex = 233
-            addCorner(btn, 7)
-
-            local pad = Instance.new("UIPadding", btn)
-            pad.PaddingLeft = UDim.new(0, 6)
-            pad.PaddingRight = UDim.new(0, 6)
-
-            btn.MouseButton1Click:Connect(function()
-                selectedVaultItem = item
-                VaultPreviewBox.Text = item.source
-                VaultPreviewScroll.CanvasPosition = Vector2.new(0, 0)
-            end)
-
-            if idx == 1 then
-                selectedVaultItem = item
-                VaultPreviewBox.Text = item.source
-            end
-        end
+    editBtn.MouseButton1Click:Connect(function()
+        openFileEditor(res.fileInfo, res.fullSource)
     end)
 end
 
--- CARD BUILDER + VAULT + EDIT + INSERT + SEARCH FILTER
+local function renderSLSearchResults()
+    for _, c in ipairs(SearchScroll:GetChildren()) do
+        if c:IsA("Frame") and c ~= SearchEmptyFrame then c:Destroy() end
+    end
+
+    local matches = searchSLContents(SLQueryInput.Text, activeSearchFilter)
+    for _, r in ipairs(matches) do
+        buildSearchResultCard(r)
+    end
+
+    if #matches == 0 then
+        SearchEmptyFrame.Visible = true
+        if (SLQueryInput.Text or ""):gsub("%s+", "") == "" and activeSearchFilter == "ALL" then
+            SearchEmptyLabel.Text = "Ketik teks (misal: lisensi) lalu tekan CARI,\natau pilih AUDIO ID / ANIM ID untuk scan seluruh Penjelajah & SL."
+        else
+            SearchEmptyLabel.Text = "Tidak ada hasil untuk '" .. tostring(SLQueryInput.Text) .. "' (" .. activeSearchFilter .. ")."
+        end
+    else
+        SearchEmptyFrame.Visible = false
+    end
+
+    StatsText.Text = string.format("SEARCH SL [%s]  |  Hasil: %d", activeSearchFilter, #matches)
+end
+
+local function setSearchFilter(mode)
+    activeSearchFilter = mode
+    FilterAllBtn.BackgroundColor3 = (mode == "ALL") and COLORS.accent or COLORS.panelSoft
+    FilterAllBtn.TextColor3 = (mode == "ALL") and COLORS.accentInk or COLORS.text
+
+    FilterAudioBtn.BackgroundColor3 = (mode == "AUDIO") and COLORS.accent or COLORS.panelSoft
+    FilterAudioBtn.TextColor3 = (mode == "AUDIO") and COLORS.accentInk or COLORS.text
+
+    FilterAnimBtn.BackgroundColor3 = (mode == "ANIM") and COLORS.accent or COLORS.panelSoft
+    FilterAnimBtn.TextColor3 = (mode == "ANIM") and COLORS.accentInk or COLORS.text
+
+    renderSLSearchResults()
+end
+
+FilterAllBtn.MouseButton1Click:Connect(function() setSearchFilter("ALL") end)
+FilterAudioBtn.MouseButton1Click:Connect(function() setSearchFilter("AUDIO") end)
+FilterAnimBtn.MouseButton1Click:Connect(function() setSearchFilter("ANIM") end)
+
+SLRunSearchBtn.MouseButton1Click:Connect(renderSLSearchResults)
+SLQueryInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then renderSLSearchResults() end
+end)
+
+SLClearBtn.MouseButton1Click:Connect(function()
+    SLQueryInput.Text = ""
+    renderSLSearchResults()
+end)
+
+-- CARD BUILDER + EDIT + INSERT + SEARCH 1 (LIST FILE INTERNAL)
 local totalLoaded = 0
-local scannedAllFiles = {}
 local visibleCardCount = 0
 
 local function buildFileCard(fileInfo)
     local card = Instance.new("Frame", Scroll)
     card.Name = "FileCard"
-    card.Size = UDim2.new(1, 0, 0, 52)
+    card.Size = UDim2.new(1, 0, 0, 50)
     card.BackgroundColor3 = COLORS.panelSoft
     card.BorderSizePixel = 0
     card.ClipsDescendants = true
@@ -1768,7 +2116,7 @@ local function buildFileCard(fileInfo)
     addStroke(card, COLORS.line, 1, 0.35)
 
     local typeBadge = Instance.new("Frame", card)
-    typeBadge.Size = UDim2.new(0, 34, 0, 17); typeBadge.Position = UDim2.new(0, 8, 0, 8)
+    typeBadge.Size = UDim2.new(0, 34, 0, 17); typeBadge.Position = UDim2.new(0, 8, 0, 7)
     typeBadge.BackgroundColor3 = COLORS.panelRaised
     typeBadge.BorderSizePixel = 0
     typeBadge.ClipsDescendants = true
@@ -1785,42 +2133,19 @@ local function buildFileCard(fileInfo)
     typeText.TextTruncate = Enum.TextTruncate.AtEnd
 
     local nameLbl = Instance.new("TextLabel", card)
-    nameLbl.Size = UDim2.new(1, -192, 0, 15); nameLbl.Position = UDim2.new(0, 47, 0, 7)
+    nameLbl.Size = UDim2.new(1, -148, 0, 15); nameLbl.Position = UDim2.new(0, 47, 0, 6)
     nameLbl.BackgroundTransparency = 1; nameLbl.Text = fileInfo.name
     nameLbl.TextColor3 = COLORS.text; nameLbl.Font = Enum.Font.GothamBold
     nameLbl.TextSize = 9; nameLbl.TextXAlignment = Enum.TextXAlignment.Left
     nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
     local pathLbl = Instance.new("TextLabel", card)
-    pathLbl.Size = UDim2.new(1, -192, 0, 14); pathLbl.Position = UDim2.new(0, 47, 0, 25)
+    pathLbl.Size = UDim2.new(1, -148, 0, 14); pathLbl.Position = UDim2.new(0, 47, 0, 24)
     pathLbl.BackgroundTransparency = 1; pathLbl.Text = fileInfo.path
     pathLbl.TextColor3 = COLORS.dim; pathLbl.Font = Enum.Font.GothamMedium
     pathLbl.TextSize = 7; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
     pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-    -- VAULT BUTTON
-    local vaultFrame = Instance.new("Frame", card)
-    vaultFrame.Size = UDim2.new(0, 42, 0, 26); vaultFrame.Position = UDim2.new(1, -146, 0.5, -13)
-    vaultFrame.BackgroundColor3 = COLORS.panelRaised
-    vaultFrame.BorderSizePixel = 0
-    vaultFrame.ClipsDescendants = true
-    addCorner(vaultFrame, 9)
-    addStroke(vaultFrame, COLORS.line, 1, 0.35)
-
-    local vaultBtn = Instance.new("TextButton", vaultFrame)
-    vaultBtn.Size = UDim2.new(1, 0, 1, 0)
-    vaultBtn.BackgroundTransparency = 1
-    vaultBtn.Text = "VAULT"
-    vaultBtn.TextColor3 = COLORS.text
-    vaultBtn.Font = Enum.Font.GothamBold
-    vaultBtn.TextSize = 8
-    vaultBtn.TextTruncate = Enum.TextTruncate.AtEnd
-
-    vaultBtn.MouseButton1Click:Connect(function()
-        openVaultModalForFile(fileInfo)
-    end)
-
-    -- EDIT BUTTON
     local editFrame = Instance.new("Frame", card)
     editFrame.Size = UDim2.new(0, 40, 0, 26); editFrame.Position = UDim2.new(1, -100, 0.5, -13)
     editFrame.BackgroundColor3 = COLORS.panelRaised
@@ -1842,7 +2167,6 @@ local function buildFileCard(fileInfo)
         openFileEditor(fileInfo)
     end)
 
-    -- INSERT BUTTON
     local insertFrame = Instance.new("Frame", card)
     insertFrame.Size = UDim2.new(0, 50, 0, 26); insertFrame.Position = UDim2.new(1, -56, 0.5, -13)
     insertFrame.BackgroundColor3 = COLORS.accent
@@ -1924,14 +2248,38 @@ local function renderFilteredList()
             EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  iOS ALL FILES"
         else
             EmptyLabel.Text = "Tidak ada file cocok dengan pencarian:\n'" .. SearchInput.Text .. "'"
-            EmptyCaption.Text = "SEARCH FILTER  /  0 MATCHES"
+            EmptyCaption.Text = "INTERNAL FILE SEARCH  /  0 MATCHES"
         end
     else
         EmptyFrame.Visible = false
     end
 
-    StatsText.Text = string.format("DARK WHITE  |  %s  |  Files: %d", activeScanSource, #scannedAllFiles)
+    if Content.Visible then
+        StatsText.Text = string.format("DARK WHITE  |  %s  |  Files: %d", activeScanSource, #scannedAllFiles)
+    end
 end
+
+-- SWITCH TABS
+local function switchTab(tabName)
+    local isFiles = (tabName == "FILES")
+    Content.Visible = isFiles
+    SearchPage.Visible = not isFiles
+
+    FilesTabBtn.BackgroundColor3 = isFiles and COLORS.accent or COLORS.panelSoft
+    FilesTabBtn.TextColor3 = isFiles and COLORS.accentInk or COLORS.text
+
+    SearchTabBtn.BackgroundColor3 = (not isFiles) and COLORS.accent or COLORS.panelSoft
+    SearchTabBtn.TextColor3 = (not isFiles) and COLORS.accentInk or COLORS.text
+
+    if isFiles then
+        renderFilteredList()
+    else
+        renderSLSearchResults()
+    end
+end
+
+FilesTabBtn.MouseButton1Click:Connect(function() switchTab("FILES") end)
+SearchTabBtn.MouseButton1Click:Connect(function() switchTab("SEARCH") end)
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(renderFilteredList)
 
@@ -1972,4 +2320,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.9 loaded | iOS Auto Scan + Editor & Vault | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.11 loaded | 1. Internal File Search + 2. Full Explorer SL Search | DARK WHITE")
