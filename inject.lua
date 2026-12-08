@@ -35,9 +35,9 @@ MainStroke.Color = Color3.fromRGB(60, 65, 78)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Header drag bar
+-- Drag bar
 local HeaderBar = Instance.new("Frame")
-HeaderBar.Size = UDim2.new(1, 0, 0, 28)
+HeaderBar.Size = UDim2.new(1, 0, 0, 26)
 HeaderBar.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
 HeaderBar.BorderSizePixel = 0
 HeaderBar.Parent = MainFrame
@@ -47,7 +47,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -16, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Building & Part JSON Bridge (Full Props + Children)"
+TitleLabel.Text = "SL Bridge v3 - All Jenis / Per Model & Folder"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 238, 245)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -89,8 +89,8 @@ end
 
 -- 2 Tab: 1. Copy | 2. Import
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(1, -20, 0, 30)
-TabContainer.Position = UDim2.fromOffset(10, 34)
+TabContainer.Size = UDim2.new(1, -20, 0, 28)
+TabContainer.Position = UDim2.fromOffset(10, 30)
 TabContainer.BackgroundTransparency = 1
 TabContainer.Parent = MainFrame
 
@@ -116,21 +116,52 @@ ImportTabBtn.Font = Enum.Font.GothamBold
 ImportTabBtn.Parent = TabContainer
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Input nama file JSON
+-- Baris scope (All / Model / Folder) + input nama file JSON
+local ScopeRow = Instance.new("Frame")
+ScopeRow.Size = UDim2.new(1, -20, 0, 22)
+ScopeRow.Position = UDim2.fromOffset(10, 62)
+ScopeRow.BackgroundTransparency = 1
+ScopeRow.Parent = MainFrame
+
+local copyScope = "All" -- "All" | "Model" | "Folder"
+local ScopeBtn = Instance.new("TextButton")
+ScopeBtn.Size = UDim2.fromOffset(96, 22)
+ScopeBtn.Position = UDim2.fromOffset(0, 0)
+ScopeBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
+ScopeBtn.Text = "Scope: All"
+ScopeBtn.TextColor3 = Color3.fromRGB(165, 210, 255)
+ScopeBtn.TextSize = 10
+ScopeBtn.Font = Enum.Font.GothamBold
+ScopeBtn.Parent = ScopeRow
+Instance.new("UICorner", ScopeBtn).CornerRadius = UDim.new(0, 5)
+
+ScopeBtn.MouseButton1Click:Connect(function()
+	if copyScope == "All" then
+		copyScope = "Model"
+		ScopeBtn.Text = "Scope: Model"
+	elseif copyScope == "Model" then
+		copyScope = "Folder"
+		ScopeBtn.Text = "Scope: Folder"
+	else
+		copyScope = "All"
+		ScopeBtn.Text = "Scope: All"
+	end
+end)
+
 local FileNameBox = Instance.new("TextBox")
-FileNameBox.Size = UDim2.new(1, -20, 0, 24)
-FileNameBox.Position = UDim2.fromOffset(10, 68)
+FileNameBox.Size = UDim2.new(1, -102, 1, 0)
+FileNameBox.Position = UDim2.fromOffset(102, 0)
 FileNameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-FileNameBox.Text = "sl_building_full.json"
-FileNameBox.PlaceholderText = "Nama file .json"
+FileNameBox.Text = "sl_all_nested.json"
+FileNameBox.PlaceholderText = "Nama file .json (kosongkan untuk auto per Model/Folder)"
 FileNameBox.TextColor3 = Color3.fromRGB(220, 225, 235)
-FileNameBox.TextSize = 11
+FileNameBox.TextSize = 10
 FileNameBox.Font = Enum.Font.Code
 FileNameBox.ClearTextOnFocus = false
-FileNameBox.Parent = MainFrame
+FileNameBox.Parent = ScopeRow
 Instance.new("UICorner", FileNameBox).CornerRadius = UDim.new(0, 5)
 
--- Pembuat 2 Console
+-- 2 Console di tengah
 local function createConsole(titleText, yPos, heightPx)
 	local boxFrame = Instance.new("Frame")
 	boxFrame.Size = UDim2.new(1, -20, 0, heightPx)
@@ -146,7 +177,7 @@ local function createConsole(titleText, yPos, heightPx)
 	stroke.Parent = boxFrame
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -12, 0, 16)
+	lbl.Size = UDim2.new(1, -12, 0, 15)
 	lbl.Position = UDim2.fromOffset(6, 2)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = titleText
@@ -157,8 +188,8 @@ local function createConsole(titleText, yPos, heightPx)
 	lbl.Parent = boxFrame
 
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -10, 1, -20)
-	scroll.Position = UDim2.fromOffset(5, 18)
+	scroll.Size = UDim2.new(1, -10, 1, -19)
+	scroll.Position = UDim2.fromOffset(5, 17)
 	scroll.BackgroundTransparency = 1
 	scroll.ScrollBarThickness = 3
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
@@ -188,13 +219,13 @@ local function createConsole(titleText, yPos, heightPx)
 	end
 end
 
-local logCopy, clearCopyLog = createConsole("Console 1: Copy & JSON Export", 98, 84)
-local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite", 188, 84)
+local logCopy, clearCopyLog = createConsole("Console 1: Copy (All / Model / Folder + Nested)", 90, 88)
+local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite (Nested)", 183, 88)
 
 -- Tombol tengah bawah
 local ActionButton = Instance.new("TextButton")
-ActionButton.Size = UDim2.fromOffset(180, 32)
-ActionButton.Position = UDim2.new(0.5, -90, 1, -40)
+ActionButton.Size = UDim2.fromOffset(180, 30)
+ActionButton.Position = UDim2.new(0.5, -90, 1, -38)
 ActionButton.BackgroundColor3 = Color3.fromRGB(46, 134, 92)
 ActionButton.Text = "Copy ke JSON"
 ActionButton.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -226,7 +257,7 @@ end
 CopyTabBtn.MouseButton1Click:Connect(function() setTab("Copy") end)
 ImportTabBtn.MouseButton1Click:Connect(function() setTab("Import") end)
 
--- Helper konversi tipe data ke/dari JSON
+-- Helper tipe data JSON
 local function vec3ToTable(v)
 	return { v.X, v.Y, v.Z }
 end
@@ -293,7 +324,15 @@ local function decodeAttributeValue(entry)
 	return nil
 end
 
-local function isCharacterOrIgnored(inst)
+local BLOCKED_CLASSES = {
+	Terrain = true,
+	Camera = true,
+	Script = true,
+	LocalScript = true,
+	ModuleScript = true,
+}
+
+local function isIgnoredRoot(inst)
 	if not inst or inst == Workspace or inst == Workspace.CurrentCamera then
 		return true
 	end
@@ -308,28 +347,24 @@ local function isCharacterOrIgnored(inst)
 	return false
 end
 
-local SUPPORTED_CHILD_CLASSES = {
-	Part = true,
-	WedgePart = true,
-	CornerWedgePart = true,
-	TrussPart = true,
-	MeshPart = true,
-	Model = true,
-	Folder = true,
-	Decal = true,
-	Texture = true,
-	SpecialMesh = true,
-	Attachment = true,
-	PointLight = true,
-	SpotLight = true,
-	SurfaceLight = true,
-}
-
-local function serializeNode(inst, isTopLevel)
-	if isTopLevel and isCharacterOrIgnored(inst) then
-		return nil
+local function canSerialize(inst, isTopLevel)
+	if not inst or BLOCKED_CLASSES[inst.ClassName] then
+		return false
 	end
-	if not SUPPORTED_CHILD_CLASSES[inst.ClassName] then
+	if isTopLevel and isIgnoredRoot(inst) then
+		return false
+	end
+	-- Pastikan class bisa di-Instance.new atau punya handler khusus
+	local okNew = pcall(function()
+		local probe = Instance.new(inst.ClassName)
+		probe:Destroy()
+	end)
+	return okNew or inst:IsA("BasePart")
+end
+
+-- Serialisasi rekursif semua jenis & isi di dalam isi
+local function serializeNode(inst, isTopLevel)
+	if not canSerialize(inst, isTopLevel) then
 		return nil
 	end
 
@@ -345,66 +380,87 @@ local function serializeNode(inst, isTopLevel)
 		Name = inst.Name,
 		ClassName = inst.ClassName,
 		Attributes = attrs,
+		Props = {},
 		Children = {},
 	}
 
-	if inst:IsA("BasePart") then
-		node.Size = vec3ToTable(inst.Size)
-		node.CFrame = cframeToComponents(inst.CFrame)
-		node.Color = color3ToTable(inst.Color)
-		node.Transparency = inst.Transparency
-		node.Reflectance = inst.Reflectance
-		node.Material = inst.Material.Name
-		node.MaterialVariant = inst.MaterialVariant
-		node.Anchored = inst.Anchored
-		node.CanCollide = inst.CanCollide
-		node.CanTouch = inst.CanTouch
-		node.CanQuery = inst.CanQuery
-		node.CastShadow = inst.CastShadow
+	local p = node.Props
 
+	if inst:IsA("BasePart") then
+		p.Size = vec3ToTable(inst.Size)
+		p.CFrame = cframeToComponents(inst.CFrame)
+		p.Color = color3ToTable(inst.Color)
+		p.Transparency = inst.Transparency
+		p.Reflectance = inst.Reflectance
+		p.Material = inst.Material.Name
+		p.MaterialVariant = inst.MaterialVariant
+		p.Anchored = inst.Anchored
+		p.CanCollide = inst.CanCollide
+		p.CanTouch = inst.CanTouch
+		p.CanQuery = inst.CanQuery
+		p.CastShadow = inst.CastShadow
 		if inst:IsA("Part") then
-			node.Shape = inst.Shape.Name
+			p.Shape = inst.Shape.Name
 		elseif inst:IsA("MeshPart") then
-			node.MeshId = tostring(inst.MeshId)
-			node.TextureID = tostring(inst.TextureID)
+			p.MeshId = tostring(inst.MeshId)
+			p.TextureID = tostring(inst.TextureID)
 		end
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
-		node.Texture = tostring(inst.Texture)
-		node.Face = inst.Face.Name
-		node.Color3 = color3ToTable(inst.Color3)
-		node.Transparency = inst.Transparency
-		node.ZIndex = inst.ZIndex
+		p.Texture = tostring(inst.Texture)
+		p.Face = inst.Face.Name
+		p.Color3 = color3ToTable(inst.Color3)
+		p.Transparency = inst.Transparency
+		p.ZIndex = inst.ZIndex
 		if inst:IsA("Texture") then
-			node.StudsPerTileU = inst.StudsPerTileU
-			node.StudsPerTileV = inst.StudsPerTileV
-			node.OffsetStudsU = inst.OffsetStudsU
-			node.OffsetStudsV = inst.OffsetStudsV
+			p.StudsPerTileU = inst.StudsPerTileU
+			p.StudsPerTileV = inst.StudsPerTileV
+			p.OffsetStudsU = inst.OffsetStudsU
+			p.OffsetStudsV = inst.OffsetStudsV
 		end
 	elseif inst:IsA("SpecialMesh") then
-		node.MeshType = inst.MeshType.Name
-		node.MeshId = tostring(inst.MeshId)
-		node.TextureId = tostring(inst.TextureId)
-		node.Scale = vec3ToTable(inst.Scale)
-		node.Offset = vec3ToTable(inst.Offset)
-		node.VertexColor = vec3ToTable(inst.VertexColor)
+		p.MeshType = inst.MeshType.Name
+		p.MeshId = tostring(inst.MeshId)
+		p.TextureId = tostring(inst.TextureId)
+		p.Scale = vec3ToTable(inst.Scale)
+		p.Offset = vec3ToTable(inst.Offset)
+		p.VertexColor = vec3ToTable(inst.VertexColor)
 	elseif inst:IsA("Attachment") then
-		node.CFrame = cframeToComponents(inst.CFrame)
-		node.Visible = inst.Visible
+		p.CFrame = cframeToComponents(inst.CFrame)
+		p.Visible = inst.Visible
 	elseif inst:IsA("Light") then
-		node.Color = color3ToTable(inst.Color)
-		node.Brightness = inst.Brightness
-		node.Range = inst.Range
-		node.Shadows = inst.Shadows
-		node.Enabled = inst.Enabled
-		if inst:IsA("SpotLight") then
-			node.Angle = inst.Angle
-			node.Face = inst.Face.Name
-		elseif inst:IsA("SurfaceLight") then
-			node.Angle = inst.Angle
-			node.Face = inst.Face.Name
+		p.Color = color3ToTable(inst.Color)
+		p.Brightness = inst.Brightness
+		p.Range = inst.Range
+		p.Shadows = inst.Shadows
+		p.Enabled = inst.Enabled
+		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+			p.Angle = inst.Angle
+			p.Face = inst.Face.Name
 		end
+	elseif inst:IsA("Sound") then
+		p.SoundId = tostring(inst.SoundId)
+		p.Volume = inst.Volume
+		p.PlaybackSpeed = inst.PlaybackSpeed
+		p.Looped = inst.Looped
+		p.RollOffMaxDistance = inst.RollOffMaxDistance
+		p.RollOffMinDistance = inst.RollOffMinDistance
+	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
+		p.Text = inst.Text
+		p.TextColor3 = color3ToTable(inst.TextColor3)
+		p.TextSize = inst.TextSize
+		p.BackgroundTransparency = inst.BackgroundTransparency
+		p.BackgroundColor3 = color3ToTable(inst.BackgroundColor3)
+	elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+		p.Image = tostring(inst.Image)
+		p.ImageColor3 = color3ToTable(inst.ImageColor3)
+		p.ImageTransparency = inst.ImageTransparency
+		p.BackgroundTransparency = inst.BackgroundTransparency
+	elseif inst:IsA("GuiObject") then
+		p.BackgroundColor3 = color3ToTable(inst.BackgroundColor3)
+		p.BackgroundTransparency = inst.BackgroundTransparency
 	end
 
+	-- Rekursi semua child ("isi dalam isi")
 	for _, child in ipairs(inst:GetChildren()) do
 		local serializedChild = serializeNode(child, false)
 		if serializedChild then
@@ -415,52 +471,105 @@ local function serializeNode(inst, isTopLevel)
 	return node
 end
 
--- Copy ke JSON
+local function sanitizeFileName(rawName, defaultName)
+	local n = (rawName or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if n == "" then
+		n = defaultName
+	end
+	if not n:match("%.json$") then
+		n = n .. ".json"
+	end
+	return n
+end
+
+-- Copy ke JSON (mendukung All, per Model, per Folder)
 local function runCopyToJson()
 	clearCopyLog()
-	local fileName = FileNameBox.Text
-	if fileName == "" then
-		fileName = "sl_building_full.json"
-	end
-	if not fileName:match("%.json$") then
-		fileName = fileName .. ".json"
-	end
-
 	if type(writefile) ~= "function" then
 		logCopy("[ERROR] Executor tidak mendukung writefile().")
 		return
 	end
 
-	logCopy("Scanning building, part properti & child (Decal/Mesh/dll)...")
 	local exportedNodes = {}
-	for _, child in ipairs(Workspace:GetChildren()) do
-		local node = serializeNode(child, true)
-		if node then
-			table.insert(exportedNodes, node)
+	if copyScope == "All" then
+		for _, child in ipairs(Workspace:GetChildren()) do
+			local node = serializeNode(child, true)
+			if node then
+				table.insert(exportedNodes, node)
+			end
+		end
+	elseif copyScope == "Model" then
+		for _, child in ipairs(Workspace:GetDescendants()) do
+			if child:IsA("Model") and not isIgnoredRoot(child) then
+				local node = serializeNode(child, false)
+				if node then
+					table.insert(exportedNodes, node)
+				end
+			end
+		end
+	elseif copyScope == "Folder" then
+		for _, child in ipairs(Workspace:GetDescendants()) do
+			if child:IsA("Folder") and not isIgnoredRoot(child) then
+				local node = serializeNode(child, false)
+				if node then
+					table.insert(exportedNodes, node)
+				end
+			end
 		end
 	end
 
-	local partCount, decalCount = 0, 0
-	local function countStats(list)
+	if #exportedNodes == 0 then
+		logCopy("[WARN] Tidak ada objek untuk scope: " .. copyScope)
+		return
+	end
+
+	local totalNodes, totalParts = 0, 0
+	local function walkCount(list)
 		for _, item in ipairs(list) do
+			totalNodes += 1
 			if item.ClassName == "Part" or item.ClassName == "MeshPart" or item.ClassName == "WedgePart" or item.ClassName == "CornerWedgePart" or item.ClassName == "TrussPart" then
-				partCount += 1
-			elseif item.ClassName == "Decal" or item.ClassName == "Texture" then
-				decalCount += 1
+				totalParts += 1
 			end
-			if item.Children then
-				countStats(item.Children)
+			if type(item.Children) == "table" then
+				walkCount(item.Children)
 			end
 		end
 	end
-	countStats(exportedNodes)
+	walkCount(exportedNodes)
 
+	-- Jika Scope Model/Folder dan FileNameBox dikosongkan, simpan file terpisah per item (max 15 item agar aman)
+	local customText = (FileNameBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if (copyScope == "Model" or copyScope == "Folder") and customText == "" then
+		local limit = math.min(#exportedNodes, 15)
+		for i = 1, limit do
+			local singleNode = exportedNodes[i]
+			local singlePayload = {
+				version = "3.0",
+				scope = copyScope,
+				sourcePlaceId = game.PlaceId,
+				objects = { singleNode },
+			}
+			local okEnc, jStr = pcall(function() return HttpService:JSONEncode(singlePayload) end)
+			if okEnc then
+				local safeName = (singleNode.Name:gsub("[^%w_%-]", "_")) .. "_" .. copyScope .. "_" .. i .. ".json"
+				pcall(function() writefile(safeName, jStr) end)
+				logCopy("[OK] Saved: " .. safeName)
+			end
+		end
+		if #exportedNodes > limit then
+			logCopy("[INFO] Sisa " .. (#exportedNodes - limit) .. " " .. copyScope .. " dilewati (isi nama file untuk bundle semua).")
+		end
+		return
+	end
+
+	local fileName = sanitizeFileName(customText, "sl_" .. string.lower(copyScope) .. "_nested.json")
 	local payload = {
-		version = "2.0",
+		version = "3.0",
+		scope = copyScope,
 		sourcePlaceId = game.PlaceId,
 		totalTopLevel = #exportedNodes,
-		totalParts = partCount,
-		totalDecals = decalCount,
+		totalNodes = totalNodes,
+		totalParts = totalParts,
 		objects = exportedNodes,
 	}
 
@@ -480,20 +589,21 @@ local function runCopyToJson()
 		return
 	end
 
-	logCopy("[OK] Tersimpan: " .. fileName)
-	logCopy("Objek: " .. #exportedNodes .. " | Part/Mesh: " .. partCount .. " | Decal/Texture: " .. decalCount)
+	logCopy("[OK] File tersimpan: " .. fileName)
+	logCopy("Scope: " .. copyScope .. " | Top: " .. #exportedNodes .. " | Total Node: " .. totalNodes)
 end
 
 -- Build MeshPart dengan fallback CreateMeshPartAsync + GetMeshInfoServerFunction
 local function buildMeshPart(node)
-	local meshIdStr = tostring(node.MeshId or "")
+	local p = node.Props or {}
+	local meshIdStr = tostring(p.MeshId or "")
 	local assetIdMatch = meshIdStr:match("%d+")
 	local meshInst = nil
 
 	if assetIdMatch and tonumber(assetIdMatch) and tonumber(assetIdMatch) > 999 then
 		local studioFolder = ReplicatedStorage:FindFirstChild("StudioLiteFolder")
 		local getMeshFn = studioFolder and studioFolder:FindFirstChild("GetMeshInfoServerFunction")
-		local fetchedName, fetchedMeshUri, fetchedTex = nil, meshIdStr, tostring(node.TextureID or "")
+		local fetchedName, fetchedMeshUri, fetchedTex = nil, meshIdStr, tostring(p.TextureID or "")
 
 		if getMeshFn and getMeshFn:IsA("RemoteFunction") then
 			pcall(function()
@@ -513,110 +623,121 @@ local function buildMeshPart(node)
 		end)
 
 		if okCreate and meshInst then
-			if fetchedName then
-				node.Name = fetchedName
-			end
-			if fetchedTex ~= "" then
-				meshInst.TextureID = fetchedTex
-			end
+			if fetchedName then node.Name = fetchedName end
+			if fetchedTex ~= "" then meshInst.TextureID = fetchedTex end
 		end
 	end
 
 	if not meshInst then
 		local fallbackPart = Instance.new("Part")
-		fallbackPart.Size = tableToVec3(node.Size, Vector3.new(10, 10, 10))
+		fallbackPart.Size = tableToVec3(p.Size, Vector3.new(10, 10, 10))
 		return fallbackPart
 	end
 
 	return meshInst
 end
 
-local function deserializeNode(node, parentInst, createdRoots)
-	local className = node.ClassName
+-- Rekonstruksi rekursif semua jenis & isi dalam isi
+local function deserializeNode(node, parentInst, createdRoots, counterRef)
+	if type(node) ~= "table" or type(node.ClassName) ~= "string" then
+		return nil
+	end
+	if BLOCKED_CLASSES[node.ClassName] then
+		return nil
+	end
+
+	local p = node.Props or {}
 	local inst = nil
 
-	if className == "Folder" then
-		inst = Instance.new("Folder")
-	elseif className == "Model" then
-		inst = Instance.new("Model")
-	elseif className == "MeshPart" then
+	if node.ClassName == "MeshPart" then
 		inst = buildMeshPart(node)
-	elseif className == "Decal" then
-		local d = Instance.new("Decal")
-		d.Texture = tostring(node.Texture or "")
-		if node.Face and Enum.NormalId[node.Face] then d.Face = Enum.NormalId[node.Face] end
-		d.Color3 = tableToColor3(node.Color3, Color3.fromRGB(255, 255, 255))
-		d.Transparency = tonumber(node.Transparency) or 0
-		d.ZIndex = tonumber(node.ZIndex) or 1
-		inst = d
-	elseif className == "Texture" then
-		local tx = Instance.new("Texture")
-		tx.Texture = tostring(node.Texture or "")
-		if node.Face and Enum.NormalId[node.Face] then tx.Face = Enum.NormalId[node.Face] end
-		tx.Color3 = tableToColor3(node.Color3, Color3.fromRGB(255, 255, 255))
-		tx.Transparency = tonumber(node.Transparency) or 0
-		tx.ZIndex = tonumber(node.ZIndex) or 1
-		tx.StudsPerTileU = tonumber(node.StudsPerTileU) or 2
-		tx.StudsPerTileV = tonumber(node.StudsPerTileV) or 2
-		tx.OffsetStudsU = tonumber(node.OffsetStudsU) or 0
-		tx.OffsetStudsV = tonumber(node.OffsetStudsV) or 0
-		inst = tx
-	elseif className == "SpecialMesh" then
-		local sm = Instance.new("SpecialMesh")
-		if node.MeshType and Enum.MeshType[node.MeshType] then sm.MeshType = Enum.MeshType[node.MeshType] end
-		sm.MeshId = tostring(node.MeshId or "")
-		sm.TextureId = tostring(node.TextureId or "")
-		sm.Scale = tableToVec3(node.Scale, Vector3.new(1, 1, 1))
-		sm.Offset = tableToVec3(node.Offset, Vector3.new(0, 0, 0))
-		sm.VertexColor = tableToVec3(node.VertexColor, Vector3.new(1, 1, 1))
-		inst = sm
-	elseif className == "Attachment" then
-		local att = Instance.new("Attachment")
-		att.CFrame = componentsToCFrame(node.CFrame)
-		att.Visible = node.Visible == true
-		inst = att
-	elseif className == "PointLight" or className == "SpotLight" or className == "SurfaceLight" then
-		local lt = Instance.new(className)
-		lt.Color = tableToColor3(node.Color, Color3.fromRGB(255, 255, 255))
-		lt.Brightness = tonumber(node.Brightness) or 1
-		lt.Range = tonumber(node.Range) or 8
-		lt.Shadows = node.Shadows == true
-		lt.Enabled = node.Enabled ~= false
-		if className == "SpotLight" or className == "SurfaceLight" then
-			lt.Angle = tonumber(node.Angle) or 90
-			if node.Face and Enum.NormalId[node.Face] then lt.Face = Enum.NormalId[node.Face] end
-		end
-		inst = lt
 	else
-		local part = Instance.new("Part")
-		if node.Shape and Enum.PartType[node.Shape] then
-			part.Shape = Enum.PartType[node.Shape]
+		local okNew, created = pcall(function()
+			return Instance.new(node.ClassName)
+		end)
+		if not okNew or not created then
+			return nil
 		end
-		inst = part
+		inst = created
 	end
 
-	inst.Name = tostring(node.Name or className)
+	inst.Name = tostring(node.Name or node.ClassName)
 
 	if inst:IsA("BasePart") then
-		inst.Size = tableToVec3(node.Size, Vector3.new(4, 1, 2))
-		inst.CFrame = componentsToCFrame(node.CFrame)
-		inst.Color = tableToColor3(node.Color)
-		inst.Transparency = tonumber(node.Transparency) or 0
-		inst.Reflectance = tonumber(node.Reflectance) or 0
-		if node.Material and Enum.Material[node.Material] then
-			inst.Material = Enum.Material[node.Material]
+		if inst:IsA("Part") and p.Shape and Enum.PartType[p.Shape] then
+			inst.Shape = Enum.PartType[p.Shape]
 		end
-		if type(node.MaterialVariant) == "string" and node.MaterialVariant ~= "" then
-			pcall(function() inst.MaterialVariant = node.MaterialVariant end)
+		inst.Size = tableToVec3(p.Size, Vector3.new(4, 1, 2))
+		inst.CFrame = componentsToCFrame(p.CFrame)
+		inst.Color = tableToColor3(p.Color)
+		inst.Transparency = tonumber(p.Transparency) or 0
+		inst.Reflectance = tonumber(p.Reflectance) or 0
+		if p.Material and Enum.Material[p.Material] then
+			inst.Material = Enum.Material[p.Material]
 		end
-		inst.Anchored = node.Anchored ~= nil and node.Anchored or true
-		inst.CanCollide = node.CanCollide ~= nil and node.CanCollide or false
-		inst.CanTouch = node.CanTouch ~= nil and node.CanTouch or true
-		inst.CanQuery = node.CanQuery ~= nil and node.CanQuery or true
-		inst.CastShadow = node.CastShadow ~= nil and node.CastShadow or true
+		if type(p.MaterialVariant) == "string" and p.MaterialVariant ~= "" then
+			pcall(function() inst.MaterialVariant = p.MaterialVariant end)
+		end
+		inst.Anchored = p.Anchored ~= nil and p.Anchored or true
+		inst.CanCollide = p.CanCollide ~= nil and p.CanCollide or false
+		inst.CanTouch = p.CanTouch ~= nil and p.CanTouch or true
+		inst.CanQuery = p.CanQuery ~= nil and p.CanQuery or true
+		inst.CastShadow = p.CastShadow ~= nil and p.CastShadow or true
+	elseif inst:IsA("Decal") or inst:IsA("Texture") then
+		inst.Texture = tostring(p.Texture or "")
+		if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
+		inst.Color3 = tableToColor3(p.Color3, Color3.fromRGB(255, 255, 255))
+		inst.Transparency = tonumber(p.Transparency) or 0
+		inst.ZIndex = tonumber(p.ZIndex) or 1
+		if inst:IsA("Texture") then
+			inst.StudsPerTileU = tonumber(p.StudsPerTileU) or 2
+			inst.StudsPerTileV = tonumber(p.StudsPerTileV) or 2
+			inst.OffsetStudsU = tonumber(p.OffsetStudsU) or 0
+			inst.OffsetStudsV = tonumber(p.OffsetStudsV) or 0
+		end
+	elseif inst:IsA("SpecialMesh") then
+		if p.MeshType and Enum.MeshType[p.MeshType] then inst.MeshType = Enum.MeshType[p.MeshType] end
+		inst.MeshId = tostring(p.MeshId or "")
+		inst.TextureId = tostring(p.TextureId or "")
+		inst.Scale = tableToVec3(p.Scale, Vector3.new(1, 1, 1))
+		inst.Offset = tableToVec3(p.Offset, Vector3.new(0, 0, 0))
+		inst.VertexColor = tableToVec3(p.VertexColor, Vector3.new(1, 1, 1))
+	elseif inst:IsA("Attachment") then
+		inst.CFrame = componentsToCFrame(p.CFrame)
+		inst.Visible = p.Visible == true
+	elseif inst:IsA("Light") then
+		inst.Color = tableToColor3(p.Color, Color3.fromRGB(255, 255, 255))
+		inst.Brightness = tonumber(p.Brightness) or 1
+		inst.Range = tonumber(p.Range) or 8
+		inst.Shadows = p.Shadows == true
+		inst.Enabled = p.Enabled ~= false
+		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+			inst.Angle = tonumber(p.Angle) or 90
+			if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
+		end
+	elseif inst:IsA("Sound") then
+		inst.SoundId = tostring(p.SoundId or "")
+		inst.Volume = tonumber(p.Volume) or 0.5
+		inst.PlaybackSpeed = tonumber(p.PlaybackSpeed) or 1
+		inst.Looped = p.Looped == true
+		if p.RollOffMaxDistance then inst.RollOffMaxDistance = tonumber(p.RollOffMaxDistance) or 10000 end
+		if p.RollOffMinDistance then inst.RollOffMinDistance = tonumber(p.RollOffMinDistance) or 10 end
+	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
+		inst.Text = tostring(p.Text or "")
+		inst.TextColor3 = tableToColor3(p.TextColor3, Color3.fromRGB(255, 255, 255))
+		inst.TextSize = tonumber(p.TextSize) or 14
+		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
+		inst.BackgroundColor3 = tableToColor3(p.BackgroundColor3, Color3.fromRGB(255, 255, 255))
+	elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+		inst.Image = tostring(p.Image or "")
+		inst.ImageColor3 = tableToColor3(p.ImageColor3, Color3.fromRGB(255, 255, 255))
+		inst.ImageTransparency = tonumber(p.ImageTransparency) or 0
+		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
+	elseif inst:IsA("GuiObject") then
+		inst.BackgroundColor3 = tableToColor3(p.BackgroundColor3, Color3.fromRGB(255, 255, 255))
+		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
 	end
 
-	-- Terapkan seluruh attribute dari JSON
 	if type(node.Attributes) == "table" then
 		for attrName, encEntry in pairs(node.Attributes) do
 			local decVal = decodeAttributeValue(encEntry)
@@ -626,7 +747,6 @@ local function deserializeNode(node, parentInst, createdRoots)
 		end
 	end
 
-	-- Pastikan atribut SL_* tersedia untuk kompatibilitas SL Studio Lite
 	if inst:IsA("BasePart") or inst:IsA("Model") or inst:IsA("Folder") then
 		if inst:GetAttribute("SL_Anchored") == nil then
 			inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
@@ -637,6 +757,9 @@ local function deserializeNode(node, parentInst, createdRoots)
 	end
 
 	inst.Parent = parentInst or Workspace
+	if counterRef then
+		counterRef.count += 1
+	end
 
 	if not parentInst and createdRoots then
 		table.insert(createdRoots, inst)
@@ -644,7 +767,7 @@ local function deserializeNode(node, parentInst, createdRoots)
 
 	if type(node.Children) == "table" then
 		for _, childNode in ipairs(node.Children) do
-			deserializeNode(childNode, inst, nil)
+			deserializeNode(childNode, inst, nil, counterRef)
 		end
 	end
 
@@ -667,21 +790,15 @@ local function deserializeNode(node, parentInst, createdRoots)
 	return inst
 end
 
--- Import dari JSON ke SL Studio Lite
+-- Import ke SL Studio Lite
 local function runImportFromJson()
 	clearImportLog()
-	local fileName = FileNameBox.Text
-	if fileName == "" then
-		fileName = "sl_building_full.json"
-	end
-	if not fileName:match("%.json$") then
-		fileName = fileName .. ".json"
-	end
-
 	if type(readfile) ~= "function" then
 		logImport("[ERROR] Executor tidak mendukung readfile().")
 		return
 	end
+
+	local fileName = sanitizeFileName(FileNameBox.Text, "sl_all_nested.json")
 	if type(isfile) == "function" and not isfile(fileName) then
 		logImport("[ERROR] File tidak ditemukan: " .. fileName)
 		return
@@ -703,14 +820,16 @@ local function runImportFromJson()
 		return
 	end
 
-	logImport("Import " .. #decoded.objects .. " objek dari " .. fileName .. "...")
+	logImport("Import dari " .. fileName .. " (isi dalam isi)...")
 	local createdRoots = {}
+	local stats = { count = 0 }
+
 	for _, node in ipairs(decoded.objects) do
 		local okBuild, errBuild = pcall(function()
-			deserializeNode(node, Workspace, createdRoots)
+			deserializeNode(node, Workspace, createdRoots, stats)
 		end)
 		if not okBuild then
-			logImport("[WARN] Gagal build '" .. tostring(node.Name) .. "': " .. tostring(errBuild))
+			logImport("[WARN] Gagal '" .. tostring(node.Name) .. "': " .. tostring(errBuild))
 		end
 	end
 
@@ -721,12 +840,12 @@ local function runImportFromJson()
 		pcall(function()
 			setSelectionFn:Invoke(createdRoots)
 		end)
-		logImport("[OK] Terhubung ke StudioGui.ExplorerPanel.SetSelection")
+		logImport("[OK] Sinkron ke StudioGui.ExplorerPanel.SetSelection")
 	else
 		logImport("[INFO] Selesai di-spawn ke Workspace.")
 	end
 
-	logImport("[DONE] Berhasil import " .. #createdRoots .. " objek utama.")
+	logImport("[DONE] Root: " .. #createdRoots .. " | Total Instance: " .. stats.count)
 end
 
 ActionButton.MouseButton1Click:Connect(function()
