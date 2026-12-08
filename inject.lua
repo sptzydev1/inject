@@ -1,7 +1,8 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.11 - FULL EXPLORER SL SEARCH + EDITOR   ║
+    ║   IKYY PROJECT IMPORTER v4.12 - FULL EXPLORER SL SEARCH + TOOLBAR   ║
     ║   1. Search List File Internal  |  2. Search Teks SL / Audio / Anim  ║
+    ║   3. Auto Shift Red->Blue + Vertical Icon/Label Slot + SL GUI Sync   ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
@@ -29,7 +30,8 @@ local ICONS = {
     CHEVRON_RIGHT  = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-right.png",
     CHEVRON_LEFT   = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-left.png",
     FOLDER         = "https://img.icons8.com/material-rounded/50/FFFFFF/opened-folder.png",
-    REFRESH        = "https://img.icons8.com/material-rounded/50/FFFFFF/synchronize.png"
+    REFRESH        = "https://img.icons8.com/material-rounded/50/FFFFFF/synchronize.png",
+    CODE_SLOT      = "https://img.icons8.com/material-rounded/50/FFFFFF/code-file.png"
 }
 
 local ICON_FALLBACKS = {
@@ -38,7 +40,8 @@ local ICON_FALLBACKS = {
     CHEVRON_RIGHT  = "rbxassetid://10709782525",
     CHEVRON_LEFT   = "rbxassetid://10709782230",
     FOLDER         = "rbxassetid://10709790172",
-    REFRESH        = "rbxassetid://10709793382"
+    REFRESH        = "rbxassetid://10709793382",
+    CODE_SLOT      = "rbxassetid://10709810948"
 }
 
 local function httpRequest(url, method, headers, data)
@@ -440,11 +443,18 @@ local function collectExportableContainers()
 end
 
 local SL_CACHE = {}
-local function injectStudioLiteUI(scr, sourceMap)
+local function injectStudioLiteUI(scr, sourceMap, forceRefresh)
     if not scr:IsA("LuaSourceContainer") then return false end
     local path = scr.ClassName .. ":" .. scr.Name
     local realSource = sourceMap and sourceMap[path]
-    if not realSource then pcall(function() realSource = scr.Source end) end
+    if not realSource or forceRefresh then
+        local latest = getLatestContainerSource(scr)
+        if latest and #latest > 0 then
+            realSource = latest
+        else
+            pcall(function() realSource = scr.Source end)
+        end
+    end
     if realSource and #realSource > 0 then
         realSource = realSource:gsub("%z+$", "")
     else
@@ -452,30 +462,34 @@ local function injectStudioLiteUI(scr, sourceMap)
     end
 
     _G.IKYY_RAW_SOURCES[scr] = realSource
+    pcall(function() scr.Source = realSource end)
 
     local UI_TEXT = realSource
     if #UI_TEXT > 150000 then
         UI_TEXT = "-- [IKYY WARNING] Source terlalu panjang.\n\n" .. string.sub(UI_TEXT, 1, 150000) .. "\n\n... [TERPOTONG]"
     end
 
-    local existingTB = scr:FindFirstChild("SL_CodeTextBox")
+    local existingTB = scr:FindFirstChild("SL_CodeTextBox", true)
     if existingTB then
         existingTB.Text = UI_TEXT
-        if scr.ClassName == "ModuleScript" then
-            local ro = scr:FindFirstChild("SL_1ReadOnly")
-            if ro then ro.ContentText = UI_TEXT; ro.Text = UI_TEXT end
+        local ro = scr:FindFirstChild("SL_1ReadOnly", true)
+        if ro then
+            pcall(function() ro.ContentText = UI_TEXT end)
+            pcall(function() ro.Text = UI_TEXT end)
         end
-        return true
+        if not forceRefresh then
+            return true
+        end
     end
 
-    if not serverFuncs then return false end
+    if not serverFuncs then return existingTB ~= nil end
     local map = {
         Script = "InsertScriptScript",
         LocalScript = "InsertLocalScriptLocalScript",
         ModuleScript = "InsertModuleScriptModuleScript"
     }
     local assetName = map[scr.ClassName]
-    if not assetName then return false end
+    if not assetName then return existingTB ~= nil end
 
     if not SL_CACHE[assetName] then
         pcall(function()
@@ -488,17 +502,20 @@ local function injectStudioLiteUI(scr, sourceMap)
             end
         end)
     end
-    if not SL_CACHE[assetName] then return false end
+    if not SL_CACHE[assetName] then return existingTB ~= nil end
 
     local injected = false
     pcall(function()
-        for _, c in ipairs(SL_CACHE[assetName]) do c:Clone().Parent = scr end
-        local tb = scr:FindFirstChild("SL_CodeTextBox")
+        if not existingTB then
+            for _, c in ipairs(SL_CACHE[assetName]) do c:Clone().Parent = scr end
+        end
+        local tb = scr:FindFirstChild("SL_CodeTextBox", true)
         if tb then
             tb.Text = UI_TEXT
-            if scr.ClassName == "ModuleScript" then
-                local ro = scr:FindFirstChild("SL_1ReadOnly")
-                if ro then ro.ContentText = UI_TEXT; ro.Text = UI_TEXT end
+            local ro = scr:FindFirstChild("SL_1ReadOnly", true)
+            if ro then
+                pcall(function() ro.ContentText = UI_TEXT end)
+                pcall(function() ro.Text = UI_TEXT end)
             end
         end
         injected = true
@@ -558,6 +575,200 @@ local function stripExtension(fileName)
     return (base and #base > 0) and base or fileName
 end
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- TOOLBAR SHIFT (RED CIRCLE -> BLUE CIRCLE) + VERTICAL SLOT ("icon / label")
+-- ═══════════════════════════════════════════════════════════════════════
+local ToolbarShiftState = {
+    shiftedGuiObjs = {},
+    slotContainer = nil,
+    slotIcon = nil,
+    slotLabel = nil
+}
+
+local function findRedToBlueShiftDelta()
+    -- Mencari elemen area lingkaran merah (sekitar "5 Putar" / "1 Pindahkan" / kanan "Sisipan Bagian")
+    -- dan menghitung offset geser X menuju area kosong lingkaran biru di kanannya.
+    local redCandidates = {}
+    local insertPartAnchor = nil
+    local explorerLeftX = nil
+
+    local rootsToCheck = {}
+    if CoreDest then table.insert(rootsToCheck, CoreDest) end
+    local pg = LocalPlayer and LocalPlayer:FindFirstChild("PlayerGui")
+    if pg and pg ~= CoreDest then table.insert(rootsToCheck, pg) end
+
+    for _, root in ipairs(rootsToCheck) do
+        local ok, desc = pcall(function() return root:GetDescendants() end)
+        if ok and desc then
+            for _, obj in ipairs(desc) do
+                if typeof(obj) == "Instance" then
+                    if obj.Name == "IkyyProjectImporterUI" or obj.Name == "IkyyExecutedToolbarSlot" then
+                        continue
+                    end
+                    if obj:IsA("GuiObject") and obj.Visible then
+                        local pos = obj.AbsolutePosition
+                        local size = obj.AbsoluteSize
+                        if size.X > 0 and size.Y > 0 and pos.Y >= 15 and pos.Y <= 125 then
+                            local txt = ""
+                            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                                txt = string.lower(tostring(obj.Text or ""))
+                            end
+                            if txt:find("putar", 1, true) or txt:find("pindahkan", 1, true) or txt == "5" or txt == "1" then
+                                table.insert(redCandidates, obj)
+                            elseif txt:find("sisipan", 1, true) or txt:find("bagian", 1, true) then
+                                insertPartAnchor = obj
+                            elseif txt:find("penjelajah", 1, true) or txt:find("explorer", 1, true) then
+                                if not explorerLeftX or pos.X < explorerLeftX then
+                                    explorerLeftX = pos.X
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #redCandidates > 0 then
+        local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+        for _, g in ipairs(redCandidates) do
+            local p, s = g.AbsolutePosition, g.AbsoluteSize
+            minX = math.min(minX, p.X)
+            maxX = math.max(maxX, p.X + s.X)
+            minY = math.min(minY, p.Y)
+            maxY = math.max(maxY, p.Y + s.Y)
+        end
+        local spanX = math.max(maxX - minX, 56)
+        local shiftX = spanX + 14
+        if explorerLeftX and (maxX + shiftX + 64) > explorerLeftX then
+            shiftX = math.max(0, explorerLeftX - maxX - 68)
+        end
+        return {
+            targets = redCandidates,
+            shiftX = shiftX,
+            slotX = minX,
+            slotY = minY,
+            slotW = spanX,
+            slotH = math.max(maxY - minY, 44)
+        }
+    end
+
+    if insertPartAnchor then
+        local p, s = insertPartAnchor.AbsolutePosition, insertPartAnchor.AbsoluteSize
+        local slotX = p.X + s.X + 8
+        local shiftX = 76
+        if explorerLeftX and (slotX + shiftX + 64) > explorerLeftX then
+            shiftX = math.max(0, explorerLeftX - slotX - 68)
+        end
+        return {
+            targets = {},
+            shiftX = shiftX,
+            slotX = slotX,
+            slotY = p.Y,
+            slotW = 64,
+            slotH = math.max(s.Y, 44)
+        }
+    end
+
+    -- Fallback koordinat toolbar atas Studio Lite
+    return {
+        targets = {},
+        shiftX = 76,
+        slotX = 435,
+        slotY = 34,
+        slotW = 64,
+        slotH = 44
+    }
+end
+
+local function ensureVerticalExecutedSlot(slotX, slotY, slotW, slotH, labelText)
+    local slotGui = CoreDest:FindFirstChild("IkyyExecutedToolbarSlot")
+    if not slotGui then
+        slotGui = Instance.new("ScreenGui")
+        slotGui.Name = "IkyyExecutedToolbarSlot"
+        slotGui.ResetOnSpawn = false
+        slotGui.DisplayOrder = 95
+        slotGui.IgnoreGuiInset = true
+        slotGui.Parent = CoreDest
+    end
+
+    if not ToolbarShiftState.slotContainer or not ToolbarShiftState.slotContainer.Parent then
+        local holder = Instance.new("Frame")
+        holder.Name = "ExecutedFeatureVerticalSlot"
+        holder.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+        holder.BackgroundTransparency = 0.08
+        holder.BorderSizePixel = 0
+        holder.ClipsDescendants = true
+        holder.Parent = slotGui
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 8)
+        corner.Parent = holder
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = Color3.fromRGB(220, 220, 228)
+        stroke.Thickness = 1
+        stroke.Transparency = 0.35
+        stroke.Parent = holder
+
+        -- Baris 1: Icon di atas
+        local iconImg = Instance.new("ImageLabel")
+        iconImg.Name = "FeatureIcon"
+        iconImg.Size = UDim2.new(0, 18, 0, 18)
+        iconImg.Position = UDim2.new(0.5, -9, 0, 5)
+        iconImg.BackgroundTransparency = 1
+        iconImg.Image = getIcon("CODE_SLOT")
+        iconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
+        iconImg.Parent = holder
+
+        -- Baris 2: Label di bawah icon (format seperti "Sisipan Bagian")
+        local lbl = Instance.new("TextLabel")
+        lbl.Name = "FeatureLabel"
+        lbl.Size = UDim2.new(1, -4, 0, 18)
+        lbl.Position = UDim2.new(0, 2, 0, 24)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = "Sisipan Bagian"
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.Font = Enum.Font.GothamMedium
+        lbl.TextSize = 8
+        lbl.TextWrapped = true
+        lbl.TextYAlignment = Enum.TextYAlignment.Top
+        lbl.Parent = holder
+
+        ToolbarShiftState.slotContainer = holder
+        ToolbarShiftState.slotIcon = iconImg
+        ToolbarShiftState.slotLabel = lbl
+    end
+
+    ToolbarShiftState.slotContainer.Position = UDim2.new(0, math.floor(slotX), 0, math.floor(slotY))
+    ToolbarShiftState.slotContainer.Size = UDim2.new(0, math.floor(slotW), 0, math.floor(slotH))
+    ToolbarShiftState.slotIcon.Image = getIcon("CODE_SLOT")
+    ToolbarShiftState.slotLabel.Text = tostring(labelText or "Sisipan Bagian")
+    ToolbarShiftState.slotContainer.Visible = true
+end
+
+local function applyRedToBlueShiftAndSlot(featureName)
+    local info = findRedToBlueShiftDelta()
+    for _, obj in ipairs(info.targets) do
+        if typeof(obj) == "Instance" and obj.Parent and obj:IsA("GuiObject") then
+            if not ToolbarShiftState.shiftedGuiObjs[obj] then
+                ToolbarShiftState.shiftedGuiObjs[obj] = obj.Position
+            end
+            local basePos = ToolbarShiftState.shiftedGuiObjs[obj]
+            obj.Position = UDim2.new(
+                basePos.X.Scale,
+                basePos.X.Offset + info.shiftX,
+                basePos.Y.Scale,
+                basePos.Y.Offset
+            )
+        end
+    end
+
+    local cleanFeature = tostring(featureName or ""):gsub("%s+", " ")
+    if cleanFeature == "" then cleanFeature = "Sisipan Bagian" end
+    ensureVerticalExecutedSlot(info.slotX, info.slotY, info.slotW, info.slotH, cleanFeature)
+end
+
 local function loadFileAsType(fileInfo, targetClass)
     local data = safeReadFile(fileInfo.path)
     if not data or #data == 0 then return false, "readfile gagal" end
@@ -568,11 +779,16 @@ local function loadFileAsType(fileInfo, targetClass)
 
     local rawSrc = data:gsub("%z+$", "")
     if #rawSrc == 0 then rawSrc = "-- [IKYY PROJECT] File kosong: " .. fileInfo.name end
-    local container = createContainerWithSource(targetClass, stripExtension(fileInfo.name), rawSrc)
+    local baseName = stripExtension(fileInfo.name)
+    local container = createContainerWithSource(targetClass, baseName, rawSrc)
     attachExportMeta(container, fileInfo)
     container.Parent = workspace
-    injectStudioLiteUI(container, sourceMap)
-    return true, string.format("%s UI injected", targetClass)
+
+    -- Inject GUI SL + perbarui otomatis saat execute
+    injectStudioLiteUI(container, sourceMap, true)
+    applyRedToBlueShiftAndSlot(baseName)
+
+    return true, string.format("%s UI injected & synced", targetClass)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
@@ -772,7 +988,6 @@ local function collectSLSearchTargets()
         table.insert(targets, entry)
     end
 
-    -- 1. Scan semua lokasi di Penjelajah / Explorer
     for _, mapEntry in ipairs(EXPLORER_SERVICE_MAP) do
         local okSvc, svc = pcall(function() return game:GetService(mapEntry.service) end)
         if okSvc and svc then
@@ -819,7 +1034,6 @@ local function collectSLSearchTargets()
         end
     end
 
-    -- 2. Riwayat _G.IKYY_RAW_SOURCES
     for inst, rawSrc in pairs(_G.IKYY_RAW_SOURCES) do
         if type(rawSrc) == "string" and #rawSrc > 0 then
             local fullPath = (typeof(inst) == "Instance" and inst.Parent) and formatExplorerPath(inst, "") or ("RAW_SOURCE:" .. tostring(inst))
@@ -838,7 +1052,6 @@ local function collectSLSearchTargets()
         end
     end
 
-    -- 3. Semua file internal hasil scan folder ikyy
     for _, f in ipairs(scannedAllFiles) do
         local data = safeReadFile(f.path)
         if type(data) == "string" and #data > 0 then
@@ -1016,7 +1229,7 @@ ToggleBtn.Text = ""
 
 local tDragToggle, tDragStart, tStartPos, tMoved
 ToggleFrame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
         tDragToggle = true; tMoved = false; tDragStart = input.Position; tStartPos = ToggleFrame.Position
     end
 end)
@@ -1028,7 +1241,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then tDragToggle = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then tDragToggle = false end
 end)
 
 -- MAIN CONTAINER COMPACT & MELENGKUNG RAPI (356 x 356)
@@ -1132,7 +1345,7 @@ addCorner(SearchTabBtn, 8)
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
 TitleBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
         dragToggle = true; dragStart = input.Position; startPos = Main.Position
     end
 end)
@@ -1143,7 +1356,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragToggle = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then dragToggle = false end
 end)
 
 -- MAIN CONTENT AREA (FILES TAB)
@@ -1941,6 +2154,7 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
 
     _G.IKYY_RAW_SOURCES[selectedExportContainer] = latestSrc
     pcall(function() selectedExportContainer.Source = latestSrc end)
+    injectStudioLiteUI(selectedExportContainer, nil, true)
 
     local targetPath = ExportPathInput.Text
     local ok, msg = writeFileSafe(targetPath, latestSrc)
@@ -2320,4 +2534,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.11 loaded | 1. Internal File Search + 2. Full Explorer SL Search | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.12 loaded | Red->Blue Shift + Vertical Slot + SL GUI Sync")
