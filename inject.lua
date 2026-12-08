@@ -36,6 +36,16 @@ local ICON_FALLBACKS = {
     CODE_SLOT      = "rbxassetid://10709810948"
 }
 
+local function isPressInput(input)
+    return input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function isMoveInput(input)
+    return input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
 local function httpRequest(url, method, headers, data)
     method = method or "GET"
     headers = headers or {}
@@ -992,7 +1002,6 @@ local function collectSLSearchTargets()
         table.insert(targets, entry)
     end
 
-    -- Scan khusus objek di dalam Penjelajah / Explorer
     for _, mapEntry in ipairs(EXPLORER_SERVICE_MAP) do
         local okSvc, svc = pcall(function() return game:GetService(mapEntry.service) end)
         if okSvc and svc then
@@ -1192,19 +1201,19 @@ ToggleBtn.Text = ""
 
 local tDragToggle, tDragStart, tStartPos, tMoved
 ToggleFrame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
+    if isPressInput(input) then
         tDragToggle = true; tMoved = false; tDragStart = input.Position; tStartPos = ToggleFrame.Position
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if tDragToggle and isMoveInput(input) then
         local delta = input.Position - tDragStart
         if delta.Magnitude > 5 then tMoved = true end
         ToggleFrame.Position = UDim2.new(tStartPos.X.Scale, tStartPos.X.Offset + delta.X, tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then tDragToggle = false end
+    if isPressInput(input) then tDragToggle = false end
 end)
 
 -- MAIN CONTAINER COMPACT & MELENGKUNG RAPI (356 x 356)
@@ -1299,18 +1308,18 @@ addCorner(SearchTabBtn, 8)
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
 TitleBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
+    if isPressInput(input) then
         dragToggle = true; dragStart = input.Position; startPos = Main.Position
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if dragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if dragToggle and isMoveInput(input) then
         local delta = input.Position - dragStart
         Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then dragToggle = false end
+    if isPressInput(input) then dragToggle = false end
 end)
 
 -- MAIN CONTENT AREA (FILES TAB)
