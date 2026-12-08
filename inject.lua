@@ -8,7 +8,6 @@ local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Hapus UI lama jika script dijalankan ulang
 local existingGui = PlayerGui:FindFirstChild("SLBridgeExecutorGui")
 if existingGui then
 	existingGui:Destroy()
@@ -30,33 +29,27 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Parent = ScreenGui
 
-local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 8)
-MainCorner.Parent = MainFrame
-
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
 local MainStroke = Instance.new("UIStroke")
 MainStroke.Color = Color3.fromRGB(60, 65, 78)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Drag handle di bagian atas
+-- Header drag bar
 local HeaderBar = Instance.new("Frame")
 HeaderBar.Size = UDim2.new(1, 0, 0, 28)
 HeaderBar.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
 HeaderBar.BorderSizePixel = 0
 HeaderBar.Parent = MainFrame
-
-local HeaderCorner = Instance.new("UICorner")
-HeaderCorner.CornerRadius = UDim.new(0, 8)
-HeaderCorner.Parent = HeaderBar
+Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 8)
 
 local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -16, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Building & Part JSON Bridge"
+TitleLabel.Text = "SL Building & Part JSON Bridge (Full Props + Children)"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 238, 245)
-TitleLabel.TextSize = 13
+TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 TitleLabel.Parent = HeaderBar
@@ -123,12 +116,12 @@ ImportTabBtn.Font = Enum.Font.GothamBold
 ImportTabBtn.Parent = TabContainer
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Input nama file JSON tipis di bawah tab
+-- Input nama file JSON
 local FileNameBox = Instance.new("TextBox")
 FileNameBox.Size = UDim2.new(1, -20, 0, 24)
 FileNameBox.Position = UDim2.fromOffset(10, 68)
 FileNameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-FileNameBox.Text = "sl_building_export.json"
+FileNameBox.Text = "sl_building_full.json"
 FileNameBox.PlaceholderText = "Nama file .json"
 FileNameBox.TextColor3 = Color3.fromRGB(220, 225, 235)
 FileNameBox.TextSize = 11
@@ -137,7 +130,7 @@ FileNameBox.ClearTextOnFocus = false
 FileNameBox.Parent = MainFrame
 Instance.new("UICorner", FileNameBox).CornerRadius = UDim.new(0, 5)
 
--- Helper pembuat 2 Console
+-- Pembuat 2 Console
 local function createConsole(titleText, yPos, heightPx)
 	local boxFrame = Instance.new("Frame")
 	boxFrame.Size = UDim2.new(1, -20, 0, heightPx)
@@ -195,11 +188,10 @@ local function createConsole(titleText, yPos, heightPx)
 	end
 end
 
--- Console 1 (Copy) dan Console 2 (Import)
 local logCopy, clearCopyLog = createConsole("Console 1: Copy & JSON Export", 98, 84)
 local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite", 188, 84)
 
--- Tombol aksi utama di tengah bawah
+-- Tombol tengah bawah
 local ActionButton = Instance.new("TextButton")
 ActionButton.Size = UDim2.fromOffset(180, 32)
 ActionButton.Position = UDim2.new(0.5, -90, 1, -40)
@@ -231,14 +223,10 @@ local function setTab(tabName)
 	end
 end
 
-CopyTabBtn.MouseButton1Click:Connect(function()
-	setTab("Copy")
-end)
-ImportTabBtn.MouseButton1Click:Connect(function()
-	setTab("Import")
-end)
+CopyTabBtn.MouseButton1Click:Connect(function() setTab("Copy") end)
+ImportTabBtn.MouseButton1Click:Connect(function() setTab("Import") end)
 
--- Utilitas serialisasi data building & part
+-- Helper konversi tipe data ke/dari JSON
 local function vec3ToTable(v)
 	return { v.X, v.Y, v.Z }
 end
@@ -277,6 +265,34 @@ local function tableToColor3(t, fallback)
 	return fallback or Color3.fromRGB(163, 162, 165)
 end
 
+local function encodeAttributeValue(val)
+	local t = typeof(val)
+	if t == "string" or t == "number" or t == "boolean" then
+		return { kind = t, value = val }
+	elseif t == "Vector3" then
+		return { kind = "Vector3", value = vec3ToTable(val) }
+	elseif t == "Color3" then
+		return { kind = "Color3", value = color3ToTable(val) }
+	elseif t == "UDim2" then
+		return { kind = "UDim2", value = { val.X.Scale, val.X.Offset, val.Y.Scale, val.Y.Offset } }
+	end
+	return nil
+end
+
+local function decodeAttributeValue(entry)
+	if type(entry) ~= "table" then return nil end
+	if entry.kind == "string" or entry.kind == "number" or entry.kind == "boolean" then
+		return entry.value
+	elseif entry.kind == "Vector3" then
+		return tableToVec3(entry.value)
+	elseif entry.kind == "Color3" then
+		return tableToColor3(entry.value)
+	elseif entry.kind == "UDim2" and type(entry.value) == "table" and #entry.value >= 4 then
+		return UDim2.new(entry.value[1], entry.value[2], entry.value[3], entry.value[4])
+	end
+	return nil
+end
+
 local function isCharacterOrIgnored(inst)
 	if not inst or inst == Workspace or inst == Workspace.CurrentCamera then
 		return true
@@ -292,24 +308,43 @@ local function isCharacterOrIgnored(inst)
 	return false
 end
 
-local function serializeNode(inst)
-	if isCharacterOrIgnored(inst) then
+local SUPPORTED_CHILD_CLASSES = {
+	Part = true,
+	WedgePart = true,
+	CornerWedgePart = true,
+	TrussPart = true,
+	MeshPart = true,
+	Model = true,
+	Folder = true,
+	Decal = true,
+	Texture = true,
+	SpecialMesh = true,
+	Attachment = true,
+	PointLight = true,
+	SpotLight = true,
+	SurfaceLight = true,
+}
+
+local function serializeNode(inst, isTopLevel)
+	if isTopLevel and isCharacterOrIgnored(inst) then
+		return nil
+	end
+	if not SUPPORTED_CHILD_CLASSES[inst.ClassName] then
 		return nil
 	end
 
-	local className = inst.ClassName
-	local supported = inst:IsA("BasePart") or className == "Model" or className == "Folder"
-	if not supported then
-		return nil
+	local attrs = {}
+	for k, v in pairs(inst:GetAttributes()) do
+		local enc = encodeAttributeValue(v)
+		if enc then
+			attrs[k] = enc
+		end
 	end
 
 	local node = {
 		Name = inst.Name,
-		ClassName = className,
-		Attributes = {
-			SL_Anchored = inst:GetAttribute("SL_Anchored"),
-			SL_CanCollide = inst:GetAttribute("SL_CanCollide"),
-		},
+		ClassName = inst.ClassName,
+		Attributes = attrs,
 		Children = {},
 	}
 
@@ -320,8 +355,11 @@ local function serializeNode(inst)
 		node.Transparency = inst.Transparency
 		node.Reflectance = inst.Reflectance
 		node.Material = inst.Material.Name
+		node.MaterialVariant = inst.MaterialVariant
 		node.Anchored = inst.Anchored
 		node.CanCollide = inst.CanCollide
+		node.CanTouch = inst.CanTouch
+		node.CanQuery = inst.CanQuery
 		node.CastShadow = inst.CastShadow
 
 		if inst:IsA("Part") then
@@ -330,10 +368,45 @@ local function serializeNode(inst)
 			node.MeshId = tostring(inst.MeshId)
 			node.TextureID = tostring(inst.TextureID)
 		end
+	elseif inst:IsA("Decal") or inst:IsA("Texture") then
+		node.Texture = tostring(inst.Texture)
+		node.Face = inst.Face.Name
+		node.Color3 = color3ToTable(inst.Color3)
+		node.Transparency = inst.Transparency
+		node.ZIndex = inst.ZIndex
+		if inst:IsA("Texture") then
+			node.StudsPerTileU = inst.StudsPerTileU
+			node.StudsPerTileV = inst.StudsPerTileV
+			node.OffsetStudsU = inst.OffsetStudsU
+			node.OffsetStudsV = inst.OffsetStudsV
+		end
+	elseif inst:IsA("SpecialMesh") then
+		node.MeshType = inst.MeshType.Name
+		node.MeshId = tostring(inst.MeshId)
+		node.TextureId = tostring(inst.TextureId)
+		node.Scale = vec3ToTable(inst.Scale)
+		node.Offset = vec3ToTable(inst.Offset)
+		node.VertexColor = vec3ToTable(inst.VertexColor)
+	elseif inst:IsA("Attachment") then
+		node.CFrame = cframeToComponents(inst.CFrame)
+		node.Visible = inst.Visible
+	elseif inst:IsA("Light") then
+		node.Color = color3ToTable(inst.Color)
+		node.Brightness = inst.Brightness
+		node.Range = inst.Range
+		node.Shadows = inst.Shadows
+		node.Enabled = inst.Enabled
+		if inst:IsA("SpotLight") then
+			node.Angle = inst.Angle
+			node.Face = inst.Face.Name
+		elseif inst:IsA("SurfaceLight") then
+			node.Angle = inst.Angle
+			node.Face = inst.Face.Name
+		end
 	end
 
 	for _, child in ipairs(inst:GetChildren()) do
-		local serializedChild = serializeNode(child)
+		local serializedChild = serializeNode(child, false)
 		if serializedChild then
 			table.insert(node.Children, serializedChild)
 		end
@@ -342,50 +415,52 @@ local function serializeNode(inst)
 	return node
 end
 
--- Fungsi Copy ke JSON
+-- Copy ke JSON
 local function runCopyToJson()
 	clearCopyLog()
 	local fileName = FileNameBox.Text
 	if fileName == "" then
-		fileName = "sl_building_export.json"
+		fileName = "sl_building_full.json"
 	end
 	if not fileName:match("%.json$") then
 		fileName = fileName .. ".json"
 	end
 
 	if type(writefile) ~= "function" then
-		logCopy("[ERROR] Executor tidak mendukung fungsi writefile().")
+		logCopy("[ERROR] Executor tidak mendukung writefile().")
 		return
 	end
 
-	logCopy("Scanning workspace building & parts...")
+	logCopy("Scanning building, part properti & child (Decal/Mesh/dll)...")
 	local exportedNodes = {}
-	local partCount = 0
-
 	for _, child in ipairs(Workspace:GetChildren()) do
-		local node = serializeNode(child)
+		local node = serializeNode(child, true)
 		if node then
 			table.insert(exportedNodes, node)
 		end
 	end
 
-	local function countParts(list)
+	local partCount, decalCount = 0, 0
+	local function countStats(list)
 		for _, item in ipairs(list) do
-			if item.ClassName == "Part" or item.ClassName == "MeshPart" or item.ClassName == "WedgePart" or item.ClassName == "CornerWedgePart" or item.ClassName == "TrussPart" or item.ClassName == "SpawnLocation" then
+			if item.ClassName == "Part" or item.ClassName == "MeshPart" or item.ClassName == "WedgePart" or item.ClassName == "CornerWedgePart" or item.ClassName == "TrussPart" then
 				partCount += 1
+			elseif item.ClassName == "Decal" or item.ClassName == "Texture" then
+				decalCount += 1
 			end
 			if item.Children then
-				countParts(item.Children)
+				countStats(item.Children)
 			end
 		end
 	end
-	countParts(exportedNodes)
+	countStats(exportedNodes)
 
 	local payload = {
-		version = "1.0",
+		version = "2.0",
 		sourcePlaceId = game.PlaceId,
 		totalTopLevel = #exportedNodes,
 		totalParts = partCount,
+		totalDecals = decalCount,
 		objects = exportedNodes,
 	}
 
@@ -405,11 +480,11 @@ local function runCopyToJson()
 		return
 	end
 
-	logCopy("[OK] File tersimpan: " .. fileName)
-	logCopy("Top-level: " .. #exportedNodes .. " | Total Part/Mesh: " .. partCount)
+	logCopy("[OK] Tersimpan: " .. fileName)
+	logCopy("Objek: " .. #exportedNodes .. " | Part/Mesh: " .. partCount .. " | Decal/Texture: " .. decalCount)
 end
 
--- Helper membuat MeshPart dengan fallback CreateMeshPartAsync seperti kode Toolbox
+-- Build MeshPart dengan fallback CreateMeshPartAsync + GetMeshInfoServerFunction
 local function buildMeshPart(node)
 	local meshIdStr = tostring(node.MeshId or "")
 	local assetIdMatch = meshIdStr:match("%d+")
@@ -433,8 +508,7 @@ local function buildMeshPart(node)
 			if fetchedMeshUri:find("://", 2, true) then
 				meshInst = AssetService:CreateMeshPartAsync(Content.fromUri(fetchedMeshUri))
 			else
-				local fallbackUri = "rbxassetid://" .. assetIdMatch
-				meshInst = AssetService:CreateMeshPartAsync(Content.fromUri(fallbackUri))
+				meshInst = AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. assetIdMatch))
 			end
 		end)
 
@@ -467,6 +541,52 @@ local function deserializeNode(node, parentInst, createdRoots)
 		inst = Instance.new("Model")
 	elseif className == "MeshPart" then
 		inst = buildMeshPart(node)
+	elseif className == "Decal" then
+		local d = Instance.new("Decal")
+		d.Texture = tostring(node.Texture or "")
+		if node.Face and Enum.NormalId[node.Face] then d.Face = Enum.NormalId[node.Face] end
+		d.Color3 = tableToColor3(node.Color3, Color3.fromRGB(255, 255, 255))
+		d.Transparency = tonumber(node.Transparency) or 0
+		d.ZIndex = tonumber(node.ZIndex) or 1
+		inst = d
+	elseif className == "Texture" then
+		local tx = Instance.new("Texture")
+		tx.Texture = tostring(node.Texture or "")
+		if node.Face and Enum.NormalId[node.Face] then tx.Face = Enum.NormalId[node.Face] end
+		tx.Color3 = tableToColor3(node.Color3, Color3.fromRGB(255, 255, 255))
+		tx.Transparency = tonumber(node.Transparency) or 0
+		tx.ZIndex = tonumber(node.ZIndex) or 1
+		tx.StudsPerTileU = tonumber(node.StudsPerTileU) or 2
+		tx.StudsPerTileV = tonumber(node.StudsPerTileV) or 2
+		tx.OffsetStudsU = tonumber(node.OffsetStudsU) or 0
+		tx.OffsetStudsV = tonumber(node.OffsetStudsV) or 0
+		inst = tx
+	elseif className == "SpecialMesh" then
+		local sm = Instance.new("SpecialMesh")
+		if node.MeshType and Enum.MeshType[node.MeshType] then sm.MeshType = Enum.MeshType[node.MeshType] end
+		sm.MeshId = tostring(node.MeshId or "")
+		sm.TextureId = tostring(node.TextureId or "")
+		sm.Scale = tableToVec3(node.Scale, Vector3.new(1, 1, 1))
+		sm.Offset = tableToVec3(node.Offset, Vector3.new(0, 0, 0))
+		sm.VertexColor = tableToVec3(node.VertexColor, Vector3.new(1, 1, 1))
+		inst = sm
+	elseif className == "Attachment" then
+		local att = Instance.new("Attachment")
+		att.CFrame = componentsToCFrame(node.CFrame)
+		att.Visible = node.Visible == true
+		inst = att
+	elseif className == "PointLight" or className == "SpotLight" or className == "SurfaceLight" then
+		local lt = Instance.new(className)
+		lt.Color = tableToColor3(node.Color, Color3.fromRGB(255, 255, 255))
+		lt.Brightness = tonumber(node.Brightness) or 1
+		lt.Range = tonumber(node.Range) or 8
+		lt.Shadows = node.Shadows == true
+		lt.Enabled = node.Enabled ~= false
+		if className == "SpotLight" or className == "SurfaceLight" then
+			lt.Angle = tonumber(node.Angle) or 90
+			if node.Face and Enum.NormalId[node.Face] then lt.Face = Enum.NormalId[node.Face] end
+		end
+		inst = lt
 	else
 		local part = Instance.new("Part")
 		if node.Shape and Enum.PartType[node.Shape] then
@@ -486,16 +606,35 @@ local function deserializeNode(node, parentInst, createdRoots)
 		if node.Material and Enum.Material[node.Material] then
 			inst.Material = Enum.Material[node.Material]
 		end
+		if type(node.MaterialVariant) == "string" and node.MaterialVariant ~= "" then
+			pcall(function() inst.MaterialVariant = node.MaterialVariant end)
+		end
 		inst.Anchored = node.Anchored ~= nil and node.Anchored or true
 		inst.CanCollide = node.CanCollide ~= nil and node.CanCollide or false
+		inst.CanTouch = node.CanTouch ~= nil and node.CanTouch or true
+		inst.CanQuery = node.CanQuery ~= nil and node.CanQuery or true
 		inst.CastShadow = node.CastShadow ~= nil and node.CastShadow or true
 	end
 
-	-- Atribut SL Studio Lite (mengikuti pola SL_Anchored & SL_CanCollide)
-	local slAnchored = node.Attributes and node.Attributes.SL_Anchored
-	local slCanCollide = node.Attributes and node.Attributes.SL_CanCollide
-	inst:SetAttribute("SL_Anchored", slAnchored ~= nil and slAnchored or true)
-	inst:SetAttribute("SL_CanCollide", slCanCollide ~= nil and slCanCollide or true)
+	-- Terapkan seluruh attribute dari JSON
+	if type(node.Attributes) == "table" then
+		for attrName, encEntry in pairs(node.Attributes) do
+			local decVal = decodeAttributeValue(encEntry)
+			if decVal ~= nil then
+				inst:SetAttribute(attrName, decVal)
+			end
+		end
+	end
+
+	-- Pastikan atribut SL_* tersedia untuk kompatibilitas SL Studio Lite
+	if inst:IsA("BasePart") or inst:IsA("Model") or inst:IsA("Folder") then
+		if inst:GetAttribute("SL_Anchored") == nil then
+			inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
+		end
+		if inst:GetAttribute("SL_CanCollide") == nil then
+			inst:SetAttribute("SL_CanCollide", inst:IsA("BasePart") and inst.CanCollide or true)
+		end
+	end
 
 	inst.Parent = parentInst or Workspace
 
@@ -509,7 +648,6 @@ local function deserializeNode(node, parentInst, createdRoots)
 		end
 	end
 
-	-- Jika Model punya PrimaryPart otomatis seperti ChoosePrimaryPart di kode main
 	if inst:IsA("Model") and not inst.PrimaryPart then
 		local bestPart, bestMass = nil, -1
 		for _, desc in ipairs(inst:GetDescendants()) do
@@ -529,19 +667,19 @@ local function deserializeNode(node, parentInst, createdRoots)
 	return inst
 end
 
--- Fungsi Import dari JSON ke SL Studio Lite
+-- Import dari JSON ke SL Studio Lite
 local function runImportFromJson()
 	clearImportLog()
 	local fileName = FileNameBox.Text
 	if fileName == "" then
-		fileName = "sl_building_export.json"
+		fileName = "sl_building_full.json"
 	end
 	if not fileName:match("%.json$") then
 		fileName = fileName .. ".json"
 	end
 
 	if type(readfile) ~= "function" then
-		logImport("[ERROR] Executor tidak mendukung fungsi readfile().")
+		logImport("[ERROR] Executor tidak mendukung readfile().")
 		return
 	end
 	if type(isfile) == "function" and not isfile(fileName) then
@@ -565,7 +703,7 @@ local function runImportFromJson()
 		return
 	end
 
-	logImport("Membaca " .. #decoded.objects .. " objek dari " .. fileName .. "...")
+	logImport("Import " .. #decoded.objects .. " objek dari " .. fileName .. "...")
 	local createdRoots = {}
 	for _, node in ipairs(decoded.objects) do
 		local okBuild, errBuild = pcall(function()
@@ -576,7 +714,6 @@ local function runImportFromJson()
 		end
 	end
 
-	-- Sinkronisasi dengan SL Studio Lite ExplorerPanel.SetSelection bila tersedia
 	local studioGui = PlayerGui:FindFirstChild("StudioGui")
 	local explorerPanel = studioGui and studioGui:FindFirstChild("ExplorerPanel")
 	local setSelectionFn = explorerPanel and explorerPanel:FindFirstChild("SetSelection")
@@ -586,7 +723,7 @@ local function runImportFromJson()
 		end)
 		logImport("[OK] Terhubung ke StudioGui.ExplorerPanel.SetSelection")
 	else
-		logImport("[INFO] Selesai di-spawn ke Workspace (StudioGui seleksi opsional).")
+		logImport("[INFO] Selesai di-spawn ke Workspace.")
 	end
 
 	logImport("[DONE] Berhasil import " .. #createdRoots .. " objek utama.")
