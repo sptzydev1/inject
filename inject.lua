@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -19,11 +20,11 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
 
--- Panel utama persegi empat sedang (440 x 320)
+-- Panel utama persegi empat sedang (440 x 330)
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.fromOffset(440, 320)
-MainFrame.Position = UDim2.new(0.5, -220, 0.5, -160)
+MainFrame.Size = UDim2.fromOffset(440, 330)
+MainFrame.Position = UDim2.new(0.5, -220, 0.5, -165)
 MainFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -48,7 +49,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -16, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v5 - Copy All Workspace + Surfaces"
+TitleLabel.Text = "SL Bridge v6 - Place Name Save & File List Import"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 238, 245)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -102,9 +103,27 @@ local function bindButton(btn, callback)
 	btn.TouchTap:Connect(trigger)
 end
 
+-- Ambil nama place otomatis
+local function getPlaceFileName()
+	local placeName = "Place_" .. tostring(game.PlaceId)
+	pcall(function()
+		local info = MarketplaceService:GetProductInfoAsync(game.PlaceId)
+		if info and type(info.Name) == "string" and info.Name ~= "" then
+			placeName = info.Name
+		end
+	end)
+	local cleaned = placeName:gsub('[\\/:*?"<>|]', "_"):gsub("^%s+", ""):gsub("%s+$", "")
+	if cleaned == "" then
+		cleaned = "Place_" .. tostring(game.PlaceId)
+	end
+	return cleaned .. ".json"
+end
+
+local autoPlaceFile = getPlaceFileName()
+
 -- 2 Tab: 1. Copy | 2. Import
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(1, -20, 0, 28)
+TabContainer.Size = UDim2.new(1, -20, 0, 26)
 TabContainer.Position = UDim2.fromOffset(10, 30)
 TabContainer.BackgroundTransparency = 1
 TabContainer.Parent = MainFrame
@@ -133,13 +152,13 @@ ImportTabBtn.AutoButtonColor = true
 ImportTabBtn.Parent = TabContainer
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Input nama file JSON
+-- Input nama file JSON (default nama place)
 local FileNameBox = Instance.new("TextBox")
 FileNameBox.Size = UDim2.new(1, -20, 0, 22)
-FileNameBox.Position = UDim2.fromOffset(10, 62)
+FileNameBox.Position = UDim2.fromOffset(10, 60)
 FileNameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-FileNameBox.Text = "sl_workspace_all.json"
-FileNameBox.PlaceholderText = "Nama file .json"
+FileNameBox.Text = autoPlaceFile
+FileNameBox.PlaceholderText = "Nama file .json (otomatis nama place)"
 FileNameBox.TextColor3 = Color3.fromRGB(220, 225, 235)
 FileNameBox.TextSize = 11
 FileNameBox.Font = Enum.Font.Code
@@ -147,7 +166,29 @@ FileNameBox.ClearTextOnFocus = false
 FileNameBox.Parent = MainFrame
 Instance.new("UICorner", FileNameBox).CornerRadius = UDim.new(0, 5)
 
--- 2 Console di tengah
+-- List File Frame (khusus tampil di tab Import untuk memilih file .json)
+local FileListFrame = Instance.new("ScrollingFrame")
+FileListFrame.Size = UDim2.new(1, -20, 0, 54)
+FileListFrame.Position = UDim2.fromOffset(10, 86)
+FileListFrame.BackgroundColor3 = Color3.fromRGB(18, 21, 28)
+FileListFrame.BorderSizePixel = 0
+FileListFrame.ScrollBarThickness = 3
+FileListFrame.CanvasSize = UDim2.fromOffset(0, 0)
+FileListFrame.Visible = false
+FileListFrame.Parent = MainFrame
+Instance.new("UICorner", FileListFrame).CornerRadius = UDim.new(0, 6)
+
+local FileListStroke = Instance.new("UIStroke")
+FileListStroke.Color = Color3.fromRGB(52, 62, 82)
+FileListStroke.Thickness = 1
+FileListStroke.Parent = FileListFrame
+
+local FileListLayout = Instance.new("UIListLayout")
+FileListLayout.Padding = UDim.new(0, 3)
+FileListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+FileListLayout.Parent = FileListFrame
+
+-- Pembuat 2 Console
 local function createConsole(titleText, yPos, heightPx)
 	local boxFrame = Instance.new("Frame")
 	boxFrame.Size = UDim2.new(1, -20, 0, heightPx)
@@ -174,7 +215,7 @@ local function createConsole(titleText, yPos, heightPx)
 	lbl.Parent = boxFrame
 
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -10, 1, -19)
+	scroll.Size = UDim2.new(1, -10, 1, -18)
 	scroll.Position = UDim2.fromOffset(5, 17)
 	scroll.BackgroundTransparency = 1
 	scroll.ScrollBarThickness = 3
@@ -194,7 +235,7 @@ local function createConsole(titleText, yPos, heightPx)
 	logText.TextYAlignment = Enum.TextYAlignment.Top
 	logText.Parent = scroll
 
-	return function(msg)
+	return boxFrame, function(msg)
 		if logText.Text == "" then
 			logText.Text = tostring(msg)
 		else
@@ -209,8 +250,85 @@ local function createConsole(titleText, yPos, heightPx)
 	end
 end
 
-local logCopy, clearCopyLog = createConsole("Console 1: Copy All Workspace + Surfaces", 90, 88)
-local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite", 183, 88)
+local Console1Frame, logCopy, clearCopyLog = createConsole("Console 1: Copy All Workspace + Surfaces", 86, 86)
+local Console2Frame, logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio Lite", 177, 86)
+
+-- Fungsi refresh list file .json
+local function refreshJsonFileList()
+	for _, child in ipairs(FileListFrame:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+
+	if type(listfiles) ~= "function" then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.new(1, -8, 0, 20)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "listfiles() tidak tersedia di executor ini."
+		emptyLbl.TextColor3 = Color3.fromRGB(210, 140, 140)
+		emptyLbl.TextSize = 10
+		emptyLbl.Font = Enum.Font.Code
+		emptyLbl.TextXAlignment = Enum.TextXAlignment.Left
+		emptyLbl.Parent = FileListFrame
+		return
+	end
+
+	local foundFiles = {}
+	local okList, entries = pcall(function()
+		return listfiles("")
+	end)
+	if not okList or type(entries) ~= "table" then
+		okList, entries = pcall(function()
+			return listfiles(".")
+		end)
+	end
+
+	if okList and type(entries) == "table" then
+		for _, fullPath in ipairs(entries) do
+			local strPath = tostring(fullPath)
+			if strPath:match("%.json$") then
+				local shortName = strPath:match("([^/\\]+)$") or strPath
+				table.insert(foundFiles, { full = strPath, name = shortName })
+			end
+		end
+	end
+
+	if #foundFiles == 0 then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.new(1, -8, 0, 20)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "Belum ada file .json tersimpan."
+		emptyLbl.TextColor3 = Color3.fromRGB(175, 182, 198)
+		emptyLbl.TextSize = 10
+		emptyLbl.Font = Enum.Font.Code
+		emptyLbl.TextXAlignment = Enum.TextXAlignment.Left
+		emptyLbl.Parent = FileListFrame
+		FileListFrame.CanvasSize = UDim2.fromOffset(0, 24)
+		return
+	end
+
+	for idx, item in ipairs(foundFiles) do
+		local fileBtn = Instance.new("TextButton")
+		fileBtn.Size = UDim2.new(1, -6, 0, 20)
+		fileBtn.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+		fileBtn.Text = "  " .. item.name
+		fileBtn.TextColor3 = Color3.fromRGB(185, 220, 255)
+		fileBtn.TextSize = 10
+		fileBtn.Font = Enum.Font.Code
+		fileBtn.TextXAlignment = Enum.TextXAlignment.Left
+		fileBtn.LayoutOrder = idx
+		fileBtn.Parent = FileListFrame
+		Instance.new("UICorner", fileBtn).CornerRadius = UDim.new(0, 4)
+
+		bindButton(fileBtn, function()
+			FileNameBox.Text = item.name
+			logImport("[FILE] Dipilih: " .. item.name)
+		end)
+	end
+
+	FileListFrame.CanvasSize = UDim2.fromOffset(0, (#foundFiles * 23) + 4)
+end
 
 -- Tombol tengah bawah
 local ActionButton = Instance.new("TextButton")
@@ -236,6 +354,12 @@ local function setTab(tabName)
 		ImportTabBtn.TextColor3 = Color3.fromRGB(190, 196, 210)
 		ActionButton.Text = "Copy All Workspace"
 		ActionButton.BackgroundColor3 = Color3.fromRGB(46, 134, 92)
+
+		FileListFrame.Visible = false
+		Console1Frame.Position = UDim2.fromOffset(10, 86)
+		Console1Frame.Size = UDim2.new(1, -20, 0, 86)
+		Console2Frame.Position = UDim2.fromOffset(10, 177)
+		Console2Frame.Size = UDim2.new(1, -20, 0, 86)
 	else
 		ImportTabBtn.BackgroundColor3 = Color3.fromRGB(52, 96, 175)
 		ImportTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -243,6 +367,13 @@ local function setTab(tabName)
 		CopyTabBtn.TextColor3 = Color3.fromRGB(190, 196, 210)
 		ActionButton.Text = "Import ke SL Lite"
 		ActionButton.BackgroundColor3 = Color3.fromRGB(168, 108, 36)
+
+		FileListFrame.Visible = true
+		Console1Frame.Position = UDim2.fromOffset(10, 144)
+		Console1Frame.Size = UDim2.new(1, -20, 0, 56)
+		Console2Frame.Position = UDim2.fromOffset(10, 204)
+		Console2Frame.Size = UDim2.new(1, -20, 0, 82)
+		refreshJsonFileList()
 	end
 end
 
@@ -353,7 +484,6 @@ local function canSerialize(inst, isTopLevel)
 	return okNew or inst:IsA("BasePart")
 end
 
--- Serialisasi rekursif semua jenis di Workspace + 6 sisi permukaan Part
 local function serializeNode(inst, isTopLevel)
 	if not canSerialize(inst, isTopLevel) then
 		return nil
@@ -390,15 +520,12 @@ local function serializeNode(inst, isTopLevel)
 		p.CanTouch = inst.CanTouch
 		p.CanQuery = inst.CanQuery
 		p.CastShadow = inst.CastShadow
-
-		-- Simpan 6 permukaan agar tidak berubah jadi Studs/Smooth secara acak
 		p.TopSurface = inst.TopSurface.Name
 		p.BottomSurface = inst.BottomSurface.Name
 		p.FrontSurface = inst.FrontSurface.Name
 		p.BackSurface = inst.BackSurface.Name
 		p.LeftSurface = inst.LeftSurface.Name
 		p.RightSurface = inst.RightSurface.Name
-
 		if inst:IsA("Part") then
 			p.Shape = inst.Shape.Name
 		elseif inst:IsA("MeshPart") then
@@ -475,16 +602,18 @@ local function sanitizeFileName(rawName, defaultName)
 	if n == "" then
 		n = defaultName
 	end
+	n = n:gsub('[\\/:*?"<>|]', "_")
 	if not n:match("%.json$") then
 		n = n .. ".json"
 	end
 	return n
 end
 
--- Copy ALL isi Workspace
 local function runCopyToJson()
 	clearCopyLog()
-	local fileName = sanitizeFileName(FileNameBox.Text, "sl_workspace_all.json")
+	autoPlaceFile = getPlaceFileName()
+	local fileName = sanitizeFileName(FileNameBox.Text, autoPlaceFile)
+	FileNameBox.Text = fileName
 	logCopy("[RUN] Copy ALL Workspace -> " .. fileName)
 
 	if type(writefile) ~= "function" then
@@ -522,9 +651,10 @@ local function runCopyToJson()
 	walkCount(exportedNodes)
 
 	local payload = {
-		version = "5.0",
+		version = "6.0",
 		scope = "AllWorkspace",
 		sourcePlaceId = game.PlaceId,
+		fileName = fileName,
 		totalTopLevel = #exportedNodes,
 		totalNodes = totalNodes,
 		totalParts = totalParts,
@@ -549,7 +679,7 @@ local function runCopyToJson()
 	end
 
 	logCopy("[OK] Tersimpan: " .. fileName)
-	logCopy("Root: " .. #exportedNodes .. " | Total Node: " .. totalNodes .. " | Part: " .. totalParts .. " | Decal: " .. totalDecals)
+	logCopy("Root: " .. #exportedNodes .. " | Node: " .. totalNodes .. " | Part: " .. totalParts .. " | Decal: " .. totalDecals)
 end
 
 local function buildMeshPart(node)
@@ -764,7 +894,7 @@ end
 
 local function runImportFromJson()
 	clearImportLog()
-	local fileName = sanitizeFileName(FileNameBox.Text, "sl_workspace_all.json")
+	local fileName = sanitizeFileName(FileNameBox.Text, autoPlaceFile)
 	logImport("[RUN] Import dari: " .. fileName)
 
 	if type(readfile) ~= "function" then
@@ -824,6 +954,9 @@ bindButton(ActionButton, function()
 	FileNameBox:ReleaseFocus()
 	if activeTab == "Copy" then
 		runCopyToJson()
+		if FileListFrame.Visible then
+			refreshJsonFileList()
+		end
 	else
 		runImportFromJson()
 	end
