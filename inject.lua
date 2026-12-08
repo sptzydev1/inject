@@ -1523,7 +1523,236 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- CARD BUILDER + EDIT + INSERT + SEARCH FILTER
+-- ═══════════════════════════════════════════════════════════════════════
+-- RBX SCRIPT VAULT INTEGRATION (https://rbx-script-viewer.vercel.app)
+-- ═══════════════════════════════════════════════════════════════════════
+local VAULT_BASE_URL = "https://rbx-script-viewer.vercel.app"
+local VAULT_VENDOR_FILES = {
+    "/vendor/fzstd.js",
+    "/vendor/ByteReader.js",
+    "/vendor/Instance.js",
+    "/vendor/BinaryParser.js"
+}
+
+local function checkVaultAssets()
+    local available = {}
+    for _, relPath in ipairs(VAULT_VENDOR_FILES) do
+        local body, status = httpRequest(VAULT_BASE_URL .. relPath, "GET")
+        if body and (not status or (status >= 200 and status < 300)) then
+            table.insert(available, relPath)
+        end
+    end
+    return available
+end
+
+local function extractScriptsFromVaultData(data)
+    local extracted = {}
+    if type(data) ~= "string" or #data == 0 then
+        return extracted, "Data file kosong"
+    end
+    local ok, srcMapOrErr = pcall(parseRBXMForSources, data)
+    if not ok then
+        return extracted, tostring(srcMapOrErr)
+    end
+    for scriptPath, srcText in pairs(srcMapOrErr or {}) do
+        if type(srcText) == "string" and #srcText > 0 then
+            table.insert(extracted, {
+                path = scriptPath,
+                source = srcText:gsub("%z+$", "")
+            })
+        end
+    end
+    table.sort(extracted, function(a, b)
+        return tostring(a.path) < tostring(b.path)
+    end)
+    return extracted, nil
+end
+
+local VaultOverlay = Instance.new("Frame", UI)
+VaultOverlay.Name = "RbxScriptVaultModal"
+VaultOverlay.Size = UDim2.new(1, 0, 1, 0)
+VaultOverlay.BackgroundColor3 = COLORS.overlay
+VaultOverlay.BackgroundTransparency = COLORS.overlayTrans
+VaultOverlay.BorderSizePixel = 0
+VaultOverlay.ZIndex = 230
+VaultOverlay.Visible = false
+
+local VaultBox = Instance.new("Frame", VaultOverlay)
+VaultBox.Size = UDim2.new(0, 330, 0, 310)
+VaultBox.Position = UDim2.new(0.5, -165, 0.5, -155)
+VaultBox.BackgroundColor3 = COLORS.panel
+VaultBox.BorderSizePixel = 0
+VaultBox.ClipsDescendants = true
+VaultBox.ZIndex = 231
+addCorner(VaultBox, 16)
+addStroke(VaultBox, COLORS.line, 1.4, 0.14)
+
+local VaultTitle = Instance.new("TextLabel", VaultBox)
+VaultTitle.Size = UDim2.new(1, -20, 0, 16)
+VaultTitle.Position = UDim2.new(0, 10, 0, 10)
+VaultTitle.BackgroundTransparency = 1
+VaultTitle.Text = "RBX SCRIPT VAULT VIEWER"
+VaultTitle.TextColor3 = COLORS.text
+VaultTitle.Font = Enum.Font.GothamBold
+VaultTitle.TextSize = 10
+VaultTitle.TextXAlignment = Enum.TextXAlignment.Left
+VaultTitle.TextTruncate = Enum.TextTruncate.AtEnd
+VaultTitle.ZIndex = 232
+
+local VaultSub = Instance.new("TextLabel", VaultBox)
+VaultSub.Size = UDim2.new(1, -20, 0, 14)
+VaultSub.Position = UDim2.new(0, 10, 0, 26)
+VaultSub.BackgroundTransparency = 1
+VaultSub.Text = VAULT_BASE_URL
+VaultSub.TextColor3 = COLORS.muted
+VaultSub.Font = Enum.Font.GothamMedium
+VaultSub.TextSize = 8
+VaultSub.TextXAlignment = Enum.TextXAlignment.Left
+VaultSub.TextTruncate = Enum.TextTruncate.AtEnd
+VaultSub.ZIndex = 232
+
+local VaultList = Instance.new("ScrollingFrame", VaultBox)
+VaultList.Size = UDim2.new(1, -20, 0, 92)
+VaultList.Position = UDim2.new(0, 10, 0, 44)
+VaultList.BackgroundColor3 = COLORS.panelSoft
+VaultList.BorderSizePixel = 0
+VaultList.ScrollBarThickness = 3
+VaultList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+VaultList.ZIndex = 232
+addCorner(VaultList, 10)
+addStroke(VaultList, COLORS.line, 1, 0.35)
+
+local VaultListLayout = Instance.new("UIListLayout", VaultList)
+VaultListLayout.Padding = UDim.new(0, 4)
+VaultListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local VaultPreviewScroll = Instance.new("ScrollingFrame", VaultBox)
+VaultPreviewScroll.Size = UDim2.new(1, -20, 0, 112)
+VaultPreviewScroll.Position = UDim2.new(0, 10, 0, 142)
+VaultPreviewScroll.BackgroundColor3 = COLORS.shell
+VaultPreviewScroll.BorderSizePixel = 0
+VaultPreviewScroll.ScrollBarThickness = 3
+VaultPreviewScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+VaultPreviewScroll.ScrollingDirection = Enum.ScrollingDirection.XY
+VaultPreviewScroll.ZIndex = 232
+addCorner(VaultPreviewScroll, 10)
+addStroke(VaultPreviewScroll, COLORS.line, 1, 0.35)
+
+local VaultPreviewBox = Instance.new("TextBox", VaultPreviewScroll)
+VaultPreviewBox.Size = UDim2.new(1, -12, 1, -12)
+VaultPreviewBox.Position = UDim2.new(0, 6, 0, 6)
+VaultPreviewBox.BackgroundTransparency = 1
+VaultPreviewBox.ClearTextOnFocus = false
+VaultPreviewBox.MultiLine = true
+VaultPreviewBox.TextEditable = false
+VaultPreviewBox.TextWrapped = false
+VaultPreviewBox.Text = "-- Pilih script di atas untuk melihat source"
+VaultPreviewBox.TextColor3 = COLORS.text
+VaultPreviewBox.Font = Enum.Font.Code
+VaultPreviewBox.TextSize = 8
+VaultPreviewBox.TextXAlignment = Enum.TextXAlignment.Left
+VaultPreviewBox.TextYAlignment = Enum.TextYAlignment.Top
+VaultPreviewBox.ZIndex = 233
+
+local selectedVaultItem = nil
+
+local VaultSaveLuaBtn = Instance.new("TextButton", VaultBox)
+VaultSaveLuaBtn.Size = UDim2.new(0.62, -14, 0, 28)
+VaultSaveLuaBtn.Position = UDim2.new(0, 10, 1, -36)
+VaultSaveLuaBtn.BackgroundColor3 = COLORS.accent
+VaultSaveLuaBtn.BorderSizePixel = 0
+VaultSaveLuaBtn.Text = "SAVE .LUA"
+VaultSaveLuaBtn.TextColor3 = COLORS.accentInk
+VaultSaveLuaBtn.Font = Enum.Font.GothamBold
+VaultSaveLuaBtn.TextSize = 8
+VaultSaveLuaBtn.ZIndex = 232
+addCorner(VaultSaveLuaBtn, 10)
+
+local VaultCloseBtn = Instance.new("TextButton", VaultBox)
+VaultCloseBtn.Size = UDim2.new(0.38, -10, 0, 28)
+VaultCloseBtn.Position = UDim2.new(0.62, 4, 1, -36)
+VaultCloseBtn.BackgroundColor3 = COLORS.panelRaised
+VaultCloseBtn.BorderSizePixel = 0
+VaultCloseBtn.Text = "TUTUP"
+VaultCloseBtn.TextColor3 = COLORS.muted
+VaultCloseBtn.Font = Enum.Font.GothamBold
+VaultCloseBtn.TextSize = 8
+VaultCloseBtn.ZIndex = 232
+addCorner(VaultCloseBtn, 10)
+
+VaultCloseBtn.MouseButton1Click:Connect(function()
+    VaultOverlay.Visible = false
+end)
+
+VaultSaveLuaBtn.MouseButton1Click:Connect(function()
+    if not selectedVaultItem then
+        notify("VAULT", "Pilih salah satu script terlebih dahulu.", COLORS.warn)
+        return
+    end
+    local cleanName = tostring(selectedVaultItem.path):gsub("[^%w_%-]", "_") .. ".lua"
+    local targetPath = "Delta/Delta/Workspace/ikyy/" .. cleanName
+    local ok, msg = writeFileSafe(targetPath, selectedVaultItem.source)
+    notify(ok and "SAVE .LUA BERHASIL" or "SAVE GAGAL", msg, ok and COLORS.success or COLORS.danger)
+end)
+
+local function openVaultModalForFile(fileInfo)
+    for _, c in ipairs(VaultList:GetChildren()) do
+        if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
+    end
+    selectedVaultItem = nil
+    VaultPreviewBox.Text = "-- Memuat source dari " .. tostring(fileInfo.name) .. "..."
+    VaultOverlay.Visible = true
+
+    task.spawn(function()
+        local assetsOk = checkVaultAssets()
+        local raw = safeReadFile(fileInfo.path)
+        local list, err = extractScriptsFromVaultData(raw)
+
+        VaultSub.Text = string.format("Vault Host: %d/4 vendor reachable | %d scripts", #assetsOk, #list)
+
+        if err then
+            VaultPreviewBox.Text = "-- Gagal parse: " .. tostring(err)
+            return
+        end
+
+        if #list == 0 then
+            VaultPreviewBox.Text = "-- Tidak ada property Source/ContentText terbaca pada file ini."
+            return
+        end
+
+        for idx, item in ipairs(list) do
+            local btn = Instance.new("TextButton", VaultList)
+            btn.Size = UDim2.new(1, -8, 0, 24)
+            btn.BackgroundColor3 = COLORS.panelRaised
+            btn.BorderSizePixel = 0
+            btn.Text = item.path
+            btn.TextColor3 = COLORS.text
+            btn.Font = Enum.Font.GothamMedium
+            btn.TextSize = 8
+            btn.TextXAlignment = Enum.TextXAlignment.Left
+            btn.TextTruncate = Enum.TextTruncate.AtEnd
+            btn.ZIndex = 233
+            addCorner(btn, 7)
+
+            local pad = Instance.new("UIPadding", btn)
+            pad.PaddingLeft = UDim.new(0, 6)
+            pad.PaddingRight = UDim.new(0, 6)
+
+            btn.MouseButton1Click:Connect(function()
+                selectedVaultItem = item
+                VaultPreviewBox.Text = item.source
+                VaultPreviewScroll.CanvasPosition = Vector2.new(0, 0)
+            end)
+
+            if idx == 1 then
+                selectedVaultItem = item
+                VaultPreviewBox.Text = item.source
+            end
+        end
+    end)
+end
+
+-- CARD BUILDER + VAULT + EDIT + INSERT + SEARCH FILTER
 local totalLoaded = 0
 local scannedAllFiles = {}
 local visibleCardCount = 0
@@ -1556,18 +1785,40 @@ local function buildFileCard(fileInfo)
     typeText.TextTruncate = Enum.TextTruncate.AtEnd
 
     local nameLbl = Instance.new("TextLabel", card)
-    nameLbl.Size = UDim2.new(1, -148, 0, 15); nameLbl.Position = UDim2.new(0, 47, 0, 7)
+    nameLbl.Size = UDim2.new(1, -192, 0, 15); nameLbl.Position = UDim2.new(0, 47, 0, 7)
     nameLbl.BackgroundTransparency = 1; nameLbl.Text = fileInfo.name
     nameLbl.TextColor3 = COLORS.text; nameLbl.Font = Enum.Font.GothamBold
     nameLbl.TextSize = 9; nameLbl.TextXAlignment = Enum.TextXAlignment.Left
     nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
     local pathLbl = Instance.new("TextLabel", card)
-    pathLbl.Size = UDim2.new(1, -148, 0, 14); pathLbl.Position = UDim2.new(0, 47, 0, 25)
+    pathLbl.Size = UDim2.new(1, -192, 0, 14); pathLbl.Position = UDim2.new(0, 47, 0, 25)
     pathLbl.BackgroundTransparency = 1; pathLbl.Text = fileInfo.path
     pathLbl.TextColor3 = COLORS.dim; pathLbl.Font = Enum.Font.GothamMedium
     pathLbl.TextSize = 7; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
     pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    -- VAULT BUTTON
+    local vaultFrame = Instance.new("Frame", card)
+    vaultFrame.Size = UDim2.new(0, 42, 0, 26); vaultFrame.Position = UDim2.new(1, -146, 0.5, -13)
+    vaultFrame.BackgroundColor3 = COLORS.panelRaised
+    vaultFrame.BorderSizePixel = 0
+    vaultFrame.ClipsDescendants = true
+    addCorner(vaultFrame, 9)
+    addStroke(vaultFrame, COLORS.line, 1, 0.35)
+
+    local vaultBtn = Instance.new("TextButton", vaultFrame)
+    vaultBtn.Size = UDim2.new(1, 0, 1, 0)
+    vaultBtn.BackgroundTransparency = 1
+    vaultBtn.Text = "VAULT"
+    vaultBtn.TextColor3 = COLORS.text
+    vaultBtn.Font = Enum.Font.GothamBold
+    vaultBtn.TextSize = 8
+    vaultBtn.TextTruncate = Enum.TextTruncate.AtEnd
+
+    vaultBtn.MouseButton1Click:Connect(function()
+        openVaultModalForFile(fileInfo)
+    end)
 
     -- EDIT BUTTON
     local editFrame = Instance.new("Frame", card)
@@ -1721,4 +1972,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.9 loaded | iOS Auto Scan + Editor & Save | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.9 loaded | iOS Auto Scan + Editor & Vault | DARK WHITE")
