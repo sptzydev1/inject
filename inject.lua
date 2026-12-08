@@ -40,6 +40,7 @@ local HeaderBar = Instance.new("Frame")
 HeaderBar.Size = UDim2.new(1, 0, 0, 26)
 HeaderBar.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
 HeaderBar.BorderSizePixel = 0
+HeaderBar.Active = true
 HeaderBar.Parent = MainFrame
 Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 8)
 
@@ -47,7 +48,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -16, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v3 - All Jenis / Per Model & Folder"
+TitleLabel.Text = "SL Bridge v4 - Mobile/Touch Fixed (All + Nested)"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 238, 245)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -87,6 +88,21 @@ do
 	end)
 end
 
+-- Helper koneksi tombol agar responsif di Mobile/Touch maupun PC
+local function bindButton(btn, callback)
+	local lastTrigger = 0
+	local function trigger()
+		local now = os.clock()
+		if now - lastTrigger < 0.25 then
+			return
+		end
+		lastTrigger = now
+		callback()
+	end
+	btn.Activated:Connect(trigger)
+	btn.TouchTap:Connect(trigger)
+end
+
 -- 2 Tab: 1. Copy | 2. Import
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(1, -20, 0, 28)
@@ -102,6 +118,7 @@ CopyTabBtn.Text = "1. Copy"
 CopyTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CopyTabBtn.TextSize = 12
 CopyTabBtn.Font = Enum.Font.GothamBold
+CopyTabBtn.AutoButtonColor = true
 CopyTabBtn.Parent = TabContainer
 Instance.new("UICorner", CopyTabBtn).CornerRadius = UDim.new(0, 6)
 
@@ -113,17 +130,18 @@ ImportTabBtn.Text = "2. Import"
 ImportTabBtn.TextColor3 = Color3.fromRGB(190, 196, 210)
 ImportTabBtn.TextSize = 12
 ImportTabBtn.Font = Enum.Font.GothamBold
+ImportTabBtn.AutoButtonColor = true
 ImportTabBtn.Parent = TabContainer
 Instance.new("UICorner", ImportTabBtn).CornerRadius = UDim.new(0, 6)
 
--- Baris scope (All / Model / Folder) + input nama file JSON
+-- Baris Scope (All / Model / Folder) + Input nama file JSON
 local ScopeRow = Instance.new("Frame")
 ScopeRow.Size = UDim2.new(1, -20, 0, 22)
 ScopeRow.Position = UDim2.fromOffset(10, 62)
 ScopeRow.BackgroundTransparency = 1
 ScopeRow.Parent = MainFrame
 
-local copyScope = "All" -- "All" | "Model" | "Folder"
+local copyScope = "All"
 local ScopeBtn = Instance.new("TextButton")
 ScopeBtn.Size = UDim2.fromOffset(96, 22)
 ScopeBtn.Position = UDim2.fromOffset(0, 0)
@@ -135,7 +153,7 @@ ScopeBtn.Font = Enum.Font.GothamBold
 ScopeBtn.Parent = ScopeRow
 Instance.new("UICorner", ScopeBtn).CornerRadius = UDim.new(0, 5)
 
-ScopeBtn.MouseButton1Click:Connect(function()
+bindButton(ScopeBtn, function()
 	if copyScope == "All" then
 		copyScope = "Model"
 		ScopeBtn.Text = "Scope: Model"
@@ -152,8 +170,8 @@ local FileNameBox = Instance.new("TextBox")
 FileNameBox.Size = UDim2.new(1, -102, 1, 0)
 FileNameBox.Position = UDim2.fromOffset(102, 0)
 FileNameBox.BackgroundColor3 = Color3.fromRGB(18, 20, 25)
-FileNameBox.Text = "sl_all_nested.json"
-FileNameBox.PlaceholderText = "Nama file .json (kosongkan untuk auto per Model/Folder)"
+FileNameBox.Text = "sl_building_full.json"
+FileNameBox.PlaceholderText = "Nama file .json"
 FileNameBox.TextColor3 = Color3.fromRGB(220, 225, 235)
 FileNameBox.TextSize = 10
 FileNameBox.Font = Enum.Font.Code
@@ -161,7 +179,7 @@ FileNameBox.ClearTextOnFocus = false
 FileNameBox.Parent = ScopeRow
 Instance.new("UICorner", FileNameBox).CornerRadius = UDim.new(0, 5)
 
--- 2 Console di tengah
+-- Pembuat 2 Console
 local function createConsole(titleText, yPos, heightPx)
 	local boxFrame = Instance.new("Frame")
 	boxFrame.Size = UDim2.new(1, -20, 0, heightPx)
@@ -209,7 +227,11 @@ local function createConsole(titleText, yPos, heightPx)
 	logText.Parent = scroll
 
 	return function(msg)
-		logText.Text = logText.Text .. "\n" .. tostring(msg)
+		if logText.Text == "" then
+			logText.Text = tostring(msg)
+		else
+			logText.Text = logText.Text .. "\n" .. tostring(msg)
+		end
 		task.defer(function()
 			scroll.CanvasSize = UDim2.fromOffset(0, logText.AbsoluteSize.Y + 8)
 			scroll.CanvasPosition = Vector2.new(0, math.max(0, logText.AbsoluteSize.Y - scroll.AbsoluteSize.Y))
@@ -224,13 +246,15 @@ local logImport, clearImportLog = createConsole("Console 2: Import ke SL Studio 
 
 -- Tombol tengah bawah
 local ActionButton = Instance.new("TextButton")
-ActionButton.Size = UDim2.fromOffset(180, 30)
-ActionButton.Position = UDim2.new(0.5, -90, 1, -38)
+ActionButton.Size = UDim2.fromOffset(190, 32)
+ActionButton.Position = UDim2.new(0.5, -95, 1, -39)
 ActionButton.BackgroundColor3 = Color3.fromRGB(46, 134, 92)
 ActionButton.Text = "Copy ke JSON"
 ActionButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 ActionButton.TextSize = 12
 ActionButton.Font = Enum.Font.GothamBold
+ActionButton.AutoButtonColor = true
+ActionButton.ZIndex = 5
 ActionButton.Parent = MainFrame
 Instance.new("UICorner", ActionButton).CornerRadius = UDim.new(0, 6)
 
@@ -254,10 +278,10 @@ local function setTab(tabName)
 	end
 end
 
-CopyTabBtn.MouseButton1Click:Connect(function() setTab("Copy") end)
-ImportTabBtn.MouseButton1Click:Connect(function() setTab("Import") end)
+bindButton(CopyTabBtn, function() setTab("Copy") end)
+bindButton(ImportTabBtn, function() setTab("Import") end)
 
--- Helper tipe data JSON
+-- Utilitas konversi tipe data
 local function vec3ToTable(v)
 	return { v.X, v.Y, v.Z }
 end
@@ -354,7 +378,6 @@ local function canSerialize(inst, isTopLevel)
 	if isTopLevel and isIgnoredRoot(inst) then
 		return false
 	end
-	-- Pastikan class bisa di-Instance.new atau punya handler khusus
 	local okNew = pcall(function()
 		local probe = Instance.new(inst.ClassName)
 		probe:Destroy()
@@ -460,7 +483,6 @@ local function serializeNode(inst, isTopLevel)
 		p.BackgroundTransparency = inst.BackgroundTransparency
 	end
 
-	-- Rekursi semua child ("isi dalam isi")
 	for _, child in ipairs(inst:GetChildren()) do
 		local serializedChild = serializeNode(child, false)
 		if serializedChild then
@@ -482,9 +504,10 @@ local function sanitizeFileName(rawName, defaultName)
 	return n
 end
 
--- Copy ke JSON (mendukung All, per Model, per Folder)
+-- Copy ke JSON
 local function runCopyToJson()
 	clearCopyLog()
+	logCopy("[RUN] Memulai copy (" .. copyScope .. ")...")
 	if type(writefile) ~= "function" then
 		logCopy("[ERROR] Executor tidak mendukung writefile().")
 		return
@@ -519,16 +542,22 @@ local function runCopyToJson()
 	end
 
 	if #exportedNodes == 0 then
-		logCopy("[WARN] Tidak ada objek untuk scope: " .. copyScope)
+		logCopy("[WARN] Tidak ada objek ditemukan untuk scope: " .. copyScope)
 		return
 	end
 
-	local totalNodes, totalParts = 0, 0
+	local totalNodes, totalParts, totalDecals = 0, 0, 0
+	local childSummary = {}
 	local function walkCount(list)
 		for _, item in ipairs(list) do
 			totalNodes += 1
-			if item.ClassName == "Part" or item.ClassName == "MeshPart" or item.ClassName == "WedgePart" or item.ClassName == "CornerWedgePart" or item.ClassName == "TrussPart" then
+			if item.ClassName == "Part" or item.ClassName == "MeshPart" or item.ClassName == "WedgePart" or item.ClassName == "CornerWedgePart" or item.ClassName == "TrussPart" or item.ClassName == "SpawnLocation" then
 				totalParts += 1
+			elseif item.ClassName == "Decal" or item.ClassName == "Texture" then
+				totalDecals += 1
+			end
+			if #childSummary < 6 then
+				table.insert(childSummary, item.Name .. "(" .. item.ClassName .. ")")
 			end
 			if type(item.Children) == "table" then
 				walkCount(item.Children)
@@ -537,14 +566,13 @@ local function runCopyToJson()
 	end
 	walkCount(exportedNodes)
 
-	-- Jika Scope Model/Folder dan FileNameBox dikosongkan, simpan file terpisah per item (max 15 item agar aman)
 	local customText = (FileNameBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if (copyScope == "Model" or copyScope == "Folder") and customText == "" then
 		local limit = math.min(#exportedNodes, 15)
 		for i = 1, limit do
 			local singleNode = exportedNodes[i]
 			local singlePayload = {
-				version = "3.0",
+				version = "4.0",
 				scope = copyScope,
 				sourcePlaceId = game.PlaceId,
 				objects = { singleNode },
@@ -556,20 +584,18 @@ local function runCopyToJson()
 				logCopy("[OK] Saved: " .. safeName)
 			end
 		end
-		if #exportedNodes > limit then
-			logCopy("[INFO] Sisa " .. (#exportedNodes - limit) .. " " .. copyScope .. " dilewati (isi nama file untuk bundle semua).")
-		end
 		return
 	end
 
-	local fileName = sanitizeFileName(customText, "sl_" .. string.lower(copyScope) .. "_nested.json")
+	local fileName = sanitizeFileName(customText, "sl_building_full.json")
 	local payload = {
-		version = "3.0",
+		version = "4.0",
 		scope = copyScope,
 		sourcePlaceId = game.PlaceId,
 		totalTopLevel = #exportedNodes,
 		totalNodes = totalNodes,
 		totalParts = totalParts,
+		totalDecals = totalDecals,
 		objects = exportedNodes,
 	}
 
@@ -589,8 +615,11 @@ local function runCopyToJson()
 		return
 	end
 
-	logCopy("[OK] File tersimpan: " .. fileName)
-	logCopy("Scope: " .. copyScope .. " | Top: " .. #exportedNodes .. " | Total Node: " .. totalNodes)
+	logCopy("[OK] Tersimpan: " .. fileName)
+	logCopy("Objek: " .. #exportedNodes .. " | Part/Mesh: " .. totalParts .. " | Decal: " .. totalDecals)
+	if #childSummary > 0 then
+		logCopy("Isi: " .. table.concat(childSummary, ", "))
+	end
 end
 
 -- Build MeshPart dengan fallback CreateMeshPartAsync + GetMeshInfoServerFunction
@@ -761,7 +790,7 @@ local function deserializeNode(node, parentInst, createdRoots, counterRef)
 		counterRef.count += 1
 	end
 
-	if not parentInst and createdRoots then
+	if (not parentInst or parentInst == Workspace) and createdRoots then
 		table.insert(createdRoots, inst)
 	end
 
@@ -793,12 +822,13 @@ end
 -- Import ke SL Studio Lite
 local function runImportFromJson()
 	clearImportLog()
+	local fileName = sanitizeFileName(FileNameBox.Text, "sl_building_full.json")
+	logImport("[RUN] Membaca file: " .. fileName)
+
 	if type(readfile) ~= "function" then
 		logImport("[ERROR] Executor tidak mendukung readfile().")
 		return
 	end
-
-	local fileName = sanitizeFileName(FileNameBox.Text, "sl_all_nested.json")
 	if type(isfile) == "function" and not isfile(fileName) then
 		logImport("[ERROR] File tidak ditemukan: " .. fileName)
 		return
@@ -808,7 +838,7 @@ local function runImportFromJson()
 		return readfile(fileName)
 	end)
 	if not okRead or not rawContent then
-		logImport("[ERROR] Gagal membaca file JSON.")
+		logImport("[ERROR] Gagal membaca isi file JSON.")
 		return
 	end
 
@@ -820,7 +850,7 @@ local function runImportFromJson()
 		return
 	end
 
-	logImport("Import dari " .. fileName .. " (isi dalam isi)...")
+	logImport("Membangun " .. #decoded.objects .. " root objek...")
 	local createdRoots = {}
 	local stats = { count = 0 }
 
@@ -842,13 +872,14 @@ local function runImportFromJson()
 		end)
 		logImport("[OK] Sinkron ke StudioGui.ExplorerPanel.SetSelection")
 	else
-		logImport("[INFO] Selesai di-spawn ke Workspace.")
+		logImport("[INFO] Spawned ke Workspace.")
 	end
 
 	logImport("[DONE] Root: " .. #createdRoots .. " | Total Instance: " .. stats.count)
 end
 
-ActionButton.MouseButton1Click:Connect(function()
+bindButton(ActionButton, function()
+	FileNameBox:ReleaseFocus()
 	if activeTab == "Copy" then
 		runCopyToJson()
 	else
