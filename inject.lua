@@ -1006,7 +1006,6 @@ end
 
 local function applyBasePartPrecision(inst, p)
 	if not inst:IsA("BasePart") then return end
-	-- Urutan presisi: Anchored & CanCollide dulu sebelum CFrame/Size agar tidak bergeser saat Parent di-set
 	inst.Anchored = (p.Anchored ~= nil) and (p.Anchored == true) or true
 	inst.CanCollide = (p.CanCollide ~= nil) and (p.CanCollide == true) or false
 	inst.CanTouch = (p.CanTouch ~= nil) and (p.CanTouch == true) or true
@@ -1040,6 +1039,13 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 	if type(node) ~= "table" or type(node.ClassName) ~= "string" then return nil end
 	if BLOCKED_CLASSES[node.ClassName] then return nil end
 	if not passesFilter(node.ClassName) then return nil end
+
+	-- Cegah error "SurfaceAppearance can only be parented to MeshParts"
+	if node.ClassName == "SurfaceAppearance" then
+		if fastMeshMode or not (parentInst and parentInst:IsA("MeshPart")) then
+			return nil
+		end
+	end
 
 	local p = node.Props or {}
 	local inst
@@ -1123,7 +1129,6 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 		end
 	end
 
-	-- Bangun anak terlebih dahulu agar struktur hierarchy utuh sebelum Parent final
 	if type(node.Children) == "table" then
 		for _, childNode in ipairs(node.Children) do
 			if cancelRequested then break end
@@ -1286,7 +1291,6 @@ local function runImportMap()
 		end
 	end
 
-	-- Pass ke-2 CFrame setelah seluruh child & hierarchy terbentuk agar tidak ada pergeseran posisi/model
 	for _, item in ipairs(deferredCFrames) do
 		if item.part and item.part.Parent then
 			item.part.CFrame = item.cf
