@@ -1,6 +1,6 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.8 - iOS Fix + DARK WHITE                  ║
+    ║   IKYY PROJECT IMPORTER v4.9 - iOS Fix + DARK WHITE + EDITOR       ║
     ║   Auto Scan: Delta -> Delta -> Workspace -> ikyy (*.*)  |  iOS Safe  ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -26,8 +26,6 @@ _G.IKYY_EXPORT_TARGETS = _G.IKYY_EXPORT_TARGETS or {}
 local ICONS = {
     PACKAGE        = "https://img.icons8.com/material-rounded/50/FFFFFF/package.png",
     SEARCH         = "https://img.icons8.com/material-rounded/50/FFFFFF/search.png",
-    CLOSE          = "https://img.icons8.com/ios-filled/50/FFFFFF/x.png",
-    MINIMIZE       = "https://img.icons8.com/material-rounded/50/FFFFFF/minus.png",
     CHEVRON_RIGHT  = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-right.png",
     CHEVRON_LEFT   = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-left.png",
     FOLDER         = "https://img.icons8.com/material-rounded/50/FFFFFF/opened-folder.png",
@@ -37,8 +35,6 @@ local ICONS = {
 local ICON_FALLBACKS = {
     PACKAGE        = "rbxassetid://10709791437",
     SEARCH         = "rbxassetid://10709796118",
-    CLOSE          = "rbxassetid://10709790644",
-    MINIMIZE       = "rbxassetid://10709790387",
     CHEVRON_RIGHT  = "rbxassetid://10709782525",
     CHEVRON_LEFT   = "rbxassetid://10709782230",
     FOLDER         = "rbxassetid://10709790172",
@@ -368,6 +364,23 @@ local function getLatestContainerSource(scr)
     return nil
 end
 
+local function syncSourceToContainers(targetPath, content)
+    local cleanContent = tostring(content or ""):gsub("%z+$", "")
+    for inst, meta in pairs(_G.IKYY_EXPORT_TARGETS) do
+        if typeof(inst) == "Instance" and inst.Parent and meta and meta.path == targetPath then
+            _G.IKYY_RAW_SOURCES[inst] = cleanContent
+            pcall(function() inst.Source = cleanContent end)
+            local tb = inst:FindFirstChild("SL_CodeTextBox", true)
+            if tb then tb.Text = cleanContent end
+            local ro = inst:FindFirstChild("SL_1ReadOnly", true)
+            if ro then
+                pcall(function() ro.Text = cleanContent end)
+                pcall(function() ro.ContentText = cleanContent end)
+            end
+        end
+    end
+end
+
 local function writeFileSafe(path, content)
     if not writefile then
         return false, "Executor tidak mendukung writefile"
@@ -379,6 +392,7 @@ local function writeFileSafe(path, content)
     if not ok then
         return false, tostring(err)
     end
+    syncSourceToContainers(path, content)
     return true, "Tersimpan ke " .. path
 end
 
@@ -655,7 +669,6 @@ local function scanIkyyAllFiles()
         end
     end
 
-    -- Fallback root listfiles ("") untuk executor iOS yang mengembalikan folder di root
     if #results == 0 then
         local rootList = safeListFiles("")
         if rootList then
@@ -674,7 +687,7 @@ local function scanIkyyAllFiles()
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- THEME: DARK WHITE & SQUARE CENTER UI
+-- THEME: DARK WHITE & COMPACT ROUNDED CENTER UI
 -- ═══════════════════════════════════════════════════════════════════════
 if CoreDest:FindFirstChild("IkyyProjectImporterUI") then CoreDest:FindFirstChild("IkyyProjectImporterUI"):Destroy() end
 
@@ -697,12 +710,12 @@ local COLORS = {
     danger = Color3.fromRGB(255, 110, 125),
     warn = Color3.fromRGB(240, 240, 248),
     overlay = Color3.fromRGB(0, 0, 0),
-    overlayTrans = 0.62
+    overlayTrans = 0.65
 }
 
 local function addCorner(parent, radius)
     local corner = Instance.new("UICorner", parent)
-    corner.CornerRadius = UDim.new(0, radius or 10)
+    corner.CornerRadius = UDim.new(0, radius or 12)
     return corner
 end
 
@@ -714,22 +727,23 @@ local function addStroke(parent, color, thickness, transparency)
     return stroke
 end
 
--- FLOATING TOGGLE BUTTON
+-- ICON KIRI SEBAGAI OPEN / CLOSE GUI
 local ToggleFrame = Instance.new("Frame", UI)
 ToggleFrame.Name = "ToggleFrame"
-ToggleFrame.Size = UDim2.new(0, 44, 0, 44)
-ToggleFrame.Position = UDim2.new(0, 16, 0.5, -22)
+ToggleFrame.Size = UDim2.new(0, 42, 0, 42)
+ToggleFrame.Position = UDim2.new(0, 14, 0.5, -21)
 ToggleFrame.BackgroundColor3 = COLORS.panel
 ToggleFrame.BorderSizePixel = 0
+ToggleFrame.ClipsDescendants = true
 ToggleFrame.Active = true
-addCorner(ToggleFrame, 12)
-addStroke(ToggleFrame, COLORS.line, 1.5, 0.15)
+addCorner(ToggleFrame, 14)
+addStroke(ToggleFrame, COLORS.line, 1.4, 0.15)
 
 local ToggleIcon = Instance.new("ImageLabel", ToggleFrame)
-ToggleIcon.Size = UDim2.new(0, 20, 0, 20)
-ToggleIcon.Position = UDim2.new(0.5, -10, 0.5, -10)
+ToggleIcon.Size = UDim2.new(0, 18, 0, 18)
+ToggleIcon.Position = UDim2.new(0.5, -9, 0.5, -9)
 ToggleIcon.BackgroundTransparency = 1
-ToggleIcon.Image = getIcon("CHEVRON_RIGHT")
+ToggleIcon.Image = getIcon("CHEVRON_LEFT")
 ToggleIcon.ImageColor3 = COLORS.text
 
 local ToggleBtn = Instance.new("TextButton", ToggleFrame)
@@ -737,15 +751,16 @@ ToggleBtn.Size = UDim2.new(1, 0, 1, 0)
 ToggleBtn.BackgroundTransparency = 1
 ToggleBtn.Text = ""
 
-local tDragToggle, tDragStart, tStartPos
+local tDragToggle, tDragStart, tStartPos, tMoved
 ToggleFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        tDragToggle = true; tDragStart = input.Position; tStartPos = ToggleFrame.Position
+        tDragToggle = true; tMoved = false; tDragStart = input.Position; tStartPos = ToggleFrame.Position
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+    if tDragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - tDragStart
+        if delta.Magnitude > 5 then tMoved = true end
         ToggleFrame.Position = UDim2.new(tStartPos.X.Scale, tStartPos.X.Offset + delta.X, tStartPos.Y.Scale, tStartPos.Y.Offset + delta.Y)
     end
 end)
@@ -753,97 +768,69 @@ UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then tDragToggle = false end
 end)
 
--- MAIN SQUARE CONTAINER CENTERED ON SCREEN (400 x 400)
-local SQUARE_SIZE = 400
+-- MAIN CONTAINER COMPACT & MELENGKUNG RAPI (356 x 356)
+local GUI_SIZE = 356
 local Main = Instance.new("Frame", UI)
 Main.Name = "MainFrame"
-Main.Size = UDim2.new(0, SQUARE_SIZE, 0, SQUARE_SIZE)
-Main.Position = UDim2.new(0.5, -SQUARE_SIZE / 2, 0.5, -SQUARE_SIZE / 2)
+Main.Size = UDim2.new(0, GUI_SIZE, 0, GUI_SIZE)
+Main.Position = UDim2.new(0.5, -GUI_SIZE / 2, 0.5, -GUI_SIZE / 2)
 Main.BackgroundColor3 = COLORS.shell
 Main.BorderSizePixel = 0
 Main.ClipsDescendants = true
 Main.Visible = true
-addCorner(Main, 14)
-addStroke(Main, COLORS.line, 1.5, 0.12)
+addCorner(Main, 18)
+addStroke(Main, COLORS.line, 1.4, 0.14)
 
--- HEADER BAR
+ToggleBtn.MouseButton1Click:Connect(function()
+    if tMoved then return end
+    Main.Visible = not Main.Visible
+    ToggleIcon.Image = Main.Visible and getIcon("CHEVRON_LEFT") or getIcon("CHEVRON_RIGHT")
+end)
+
+-- HEADER BAR (TANPA TOMBOL MINIMIZE / CLOSE)
 local TitleBar = Instance.new("Frame", Main)
-TitleBar.Size = UDim2.new(1, 0, 0, 54)
+TitleBar.Size = UDim2.new(1, 0, 0, 48)
 TitleBar.BackgroundColor3 = COLORS.panel
 TitleBar.BorderSizePixel = 0
+TitleBar.ClipsDescendants = true
 
 local HeaderLine = Instance.new("Frame", TitleBar)
 HeaderLine.Size = UDim2.new(1, 0, 0, 1)
 HeaderLine.Position = UDim2.new(0, 0, 1, -1)
 HeaderLine.BackgroundColor3 = COLORS.line
-HeaderLine.BackgroundTransparency = 0.45
+HeaderLine.BackgroundTransparency = 0.5
 HeaderLine.BorderSizePixel = 0
 
 local TitleIcon = Instance.new("ImageLabel", TitleBar)
-TitleIcon.Size = UDim2.new(0, 22, 0, 22)
-TitleIcon.Position = UDim2.new(0, 12, 0.5, -11)
+TitleIcon.Size = UDim2.new(0, 20, 0, 20)
+TitleIcon.Position = UDim2.new(0, 11, 0.5, -10)
 TitleIcon.BackgroundColor3 = COLORS.panelSoft
-addCorner(TitleIcon, 6)
+TitleIcon.BorderSizePixel = 0
+addCorner(TitleIcon, 8)
 TitleIcon.Image = getIcon("PACKAGE")
 TitleIcon.ImageColor3 = COLORS.text
 
 local TitleText = Instance.new("TextLabel", TitleBar)
-TitleText.Size = UDim2.new(1, -155, 0, 18)
-TitleText.Position = UDim2.new(0, 42, 0, 8)
+TitleText.Size = UDim2.new(1, -44, 0, 16)
+TitleText.Position = UDim2.new(0, 37, 0, 8)
 TitleText.BackgroundTransparency = 1
 TitleText.Text = "IKYY PROJECT  •  DARK WHITE"
 TitleText.TextColor3 = COLORS.text
 TitleText.Font = Enum.Font.GothamBold
-TitleText.TextSize = 12
+TitleText.TextSize = 11
 TitleText.TextXAlignment = Enum.TextXAlignment.Left
+TitleText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local TitleSubtitle = Instance.new("TextLabel", TitleBar)
-TitleSubtitle.Size = UDim2.new(1, -155, 0, 14)
-TitleSubtitle.Position = UDim2.new(0, 42, 0, 27)
+TitleSubtitle.Size = UDim2.new(1, -44, 0, 13)
+TitleSubtitle.Position = UDim2.new(0, 37, 0, 25)
 TitleSubtitle.BackgroundTransparency = 1
 TitleSubtitle.Text = "iOS AUTO SCAN  •  DELTA -> DELTA -> WORKSPACE -> IKYY"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 8
 TitleSubtitle.TextXAlignment = Enum.TextXAlignment.Left
-
-local MinBtn = Instance.new("Frame", TitleBar)
-MinBtn.Size = UDim2.new(0, 26, 0, 26)
-MinBtn.Position = UDim2.new(1, -66, 0.5, -13)
-MinBtn.BackgroundColor3 = COLORS.panelSoft
-addCorner(MinBtn, 7)
-addStroke(MinBtn, COLORS.line, 1, 0.35)
-
-local MinIcon = Instance.new("ImageLabel", MinBtn)
-MinIcon.Size = UDim2.new(0, 12, 0, 12)
-MinIcon.Position = UDim2.new(0.5, -6, 0.5, -6)
-MinIcon.BackgroundTransparency = 1
-MinIcon.Image = getIcon("MINIMIZE")
-MinIcon.ImageColor3 = COLORS.text
-
-local MinClick = Instance.new("TextButton", MinBtn)
-MinClick.Size = UDim2.new(1, 0, 1, 0)
-MinClick.BackgroundTransparency = 1
-MinClick.Text = ""
-
-local CloseBtn = Instance.new("Frame", TitleBar)
-CloseBtn.Size = UDim2.new(0, 26, 0, 26)
-CloseBtn.Position = UDim2.new(1, -36, 0.5, -13)
-CloseBtn.BackgroundColor3 = COLORS.panelSoft
-addCorner(CloseBtn, 7)
-addStroke(CloseBtn, COLORS.line, 1, 0.35)
-
-local CloseIcon = Instance.new("ImageLabel", CloseBtn)
-CloseIcon.Size = UDim2.new(0, 12, 0, 12)
-CloseIcon.Position = UDim2.new(0.5, -6, 0.5, -6)
-CloseIcon.BackgroundTransparency = 1
-CloseIcon.Image = getIcon("CLOSE")
-CloseIcon.ImageColor3 = COLORS.text
-
-local CloseClick = Instance.new("TextButton", CloseBtn)
-CloseClick.Size = UDim2.new(1, 0, 1, 0)
-CloseClick.BackgroundTransparency = 1
-CloseClick.Text = ""
+TitleSubtitle.TextTruncate = Enum.TextTruncate.AtEnd
 
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
@@ -855,51 +842,50 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if dragToggle and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - dragStart
-        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, tStartPos and startPos.Y.Scale or 0.5, startPos.Y.Offset + delta.Y)
+        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragToggle = false end
 end)
 
-ToggleBtn.MouseButton1Click:Connect(function()
-    Main.Visible = not Main.Visible
-    ToggleIcon.Image = Main.Visible and getIcon("CHEVRON_RIGHT") or getIcon("CHEVRON_LEFT")
-end)
-
 -- MAIN CONTENT AREA
 local Content = Instance.new("Frame", Main)
 Content.Name = "ImportFilePage"
-Content.Size = UDim2.new(1, -20, 1, -98)
-Content.Position = UDim2.new(0, 10, 0, 62)
+Content.Size = UDim2.new(1, -18, 1, -88)
+Content.Position = UDim2.new(0, 9, 0, 55)
 Content.BackgroundColor3 = COLORS.panel
 Content.BorderSizePixel = 0
-addCorner(Content, 10)
+Content.ClipsDescendants = true
+addCorner(Content, 14)
 addStroke(Content, COLORS.line, 1, 0.35)
 
 -- REFRESH ALL FILES & EXPORT BUTTONS
 local ScanBtn = Instance.new("Frame", Content)
-ScanBtn.Size = UDim2.new(0.62, -12, 0, 34)
+ScanBtn.Size = UDim2.new(0.62, -11, 0, 30)
 ScanBtn.Position = UDim2.new(0, 8, 0, 8)
 ScanBtn.BackgroundColor3 = COLORS.accent
-addCorner(ScanBtn, 8)
+ScanBtn.BorderSizePixel = 0
+ScanBtn.ClipsDescendants = true
+addCorner(ScanBtn, 10)
 
 local ScanIcon = Instance.new("ImageLabel", ScanBtn)
-ScanIcon.Size = UDim2.new(0, 13, 0, 13)
-ScanIcon.Position = UDim2.new(0, 10, 0.5, -6.5)
+ScanIcon.Size = UDim2.new(0, 12, 0, 12)
+ScanIcon.Position = UDim2.new(0, 9, 0.5, -6)
 ScanIcon.BackgroundTransparency = 1
 ScanIcon.Image = getIcon("REFRESH")
 ScanIcon.ImageColor3 = COLORS.accentInk
 
 local ScanText = Instance.new("TextLabel", ScanBtn)
-ScanText.Size = UDim2.new(1, -28, 1, 0)
-ScanText.Position = UDim2.new(0, 27, 0, 0)
+ScanText.Size = UDim2.new(1, -25, 1, 0)
+ScanText.Position = UDim2.new(0, 24, 0, 0)
 ScanText.BackgroundTransparency = 1
 ScanText.Text = "REFRESH ALL FILES"
 ScanText.TextColor3 = COLORS.accentInk
 ScanText.Font = Enum.Font.GothamBold
-ScanText.TextSize = 9
+ScanText.TextSize = 8
 ScanText.TextXAlignment = Enum.TextXAlignment.Left
+ScanText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local ScanClick = Instance.new("TextButton", ScanBtn)
 ScanClick.Size = UDim2.new(1, 0, 1, 0)
@@ -907,20 +893,23 @@ ScanClick.BackgroundTransparency = 1
 ScanClick.Text = ""
 
 local ExportOpenBtn = Instance.new("Frame", Content)
-ExportOpenBtn.Size = UDim2.new(0.38, -8, 0, 34)
+ExportOpenBtn.Size = UDim2.new(0.38, -8, 0, 30)
 ExportOpenBtn.Position = UDim2.new(0.62, 0, 0, 8)
 ExportOpenBtn.BackgroundColor3 = COLORS.panelSoft
-addCorner(ExportOpenBtn, 8)
+ExportOpenBtn.BorderSizePixel = 0
+ExportOpenBtn.ClipsDescendants = true
+addCorner(ExportOpenBtn, 10)
 addStroke(ExportOpenBtn, COLORS.line, 1, 0.3)
 
 local ExportOpenText = Instance.new("TextLabel", ExportOpenBtn)
-ExportOpenText.Size = UDim2.new(1, -8, 1, 0)
-ExportOpenText.Position = UDim2.new(0, 4, 0, 0)
+ExportOpenText.Size = UDim2.new(1, -6, 1, 0)
+ExportOpenText.Position = UDim2.new(0, 3, 0, 0)
 ExportOpenText.BackgroundTransparency = 1
 ExportOpenText.Text = "EXPORT SL"
 ExportOpenText.TextColor3 = COLORS.text
 ExportOpenText.Font = Enum.Font.GothamBold
-ExportOpenText.TextSize = 9
+ExportOpenText.TextSize = 8
+ExportOpenText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local ExportOpenClick = Instance.new("TextButton", ExportOpenBtn)
 ExportOpenClick.Size = UDim2.new(1, 0, 1, 0)
@@ -929,20 +918,21 @@ ExportOpenClick.Text = ""
 
 -- SEARCH FILE LIST BAR
 local SearchBoxFrame = Instance.new("Frame", Content)
-SearchBoxFrame.Size = UDim2.new(1, -16, 0, 28)
-SearchBoxFrame.Position = UDim2.new(0, 8, 0, 47)
+SearchBoxFrame.Size = UDim2.new(1, -16, 0, 26)
+SearchBoxFrame.Position = UDim2.new(0, 8, 0, 43)
 SearchBoxFrame.BackgroundColor3 = COLORS.panelSoft
 SearchBoxFrame.BorderSizePixel = 0
-addCorner(SearchBoxFrame, 7)
+SearchBoxFrame.ClipsDescendants = true
+addCorner(SearchBoxFrame, 10)
 addStroke(SearchBoxFrame, COLORS.line, 1, 0.4)
 
 local SearchInput = Instance.new("TextBox", SearchBoxFrame)
-SearchInput.Size = UDim2.new(1, -34, 1, 0)
+SearchInput.Size = UDim2.new(1, -32, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
 SearchInput.ClearTextOnFocus = false
 SearchInput.Text = ""
-SearchInput.PlaceholderText = "Cari semua file di Delta\\Delta\\Workspace\\ikyy..."
+SearchInput.PlaceholderText = "Cari file di ikyy..."
 SearchInput.TextColor3 = COLORS.text
 SearchInput.PlaceholderColor3 = COLORS.dim
 SearchInput.Font = Enum.Font.GothamMedium
@@ -950,21 +940,22 @@ SearchInput.TextSize = 8
 SearchInput.TextXAlignment = Enum.TextXAlignment.Left
 
 local ClearSearchBtn = Instance.new("TextButton", SearchBoxFrame)
-ClearSearchBtn.Size = UDim2.new(0, 22, 0, 20)
-ClearSearchBtn.Position = UDim2.new(1, -25, 0.5, -10)
+ClearSearchBtn.Size = UDim2.new(0, 20, 0, 18)
+ClearSearchBtn.Position = UDim2.new(1, -23, 0.5, -9)
 ClearSearchBtn.BackgroundColor3 = COLORS.panelRaised
 ClearSearchBtn.BorderSizePixel = 0
 ClearSearchBtn.Text = "X"
 ClearSearchBtn.TextColor3 = COLORS.text
 ClearSearchBtn.Font = Enum.Font.GothamBold
 ClearSearchBtn.TextSize = 8
-addCorner(ClearSearchBtn, 5)
+addCorner(ClearSearchBtn, 7)
 
 -- SCROLL LIST
 local Scroll = Instance.new("ScrollingFrame", Content)
-Scroll.Size = UDim2.new(1, -16, 1, -87)
-Scroll.Position = UDim2.new(0, 8, 0, 80)
+Scroll.Size = UDim2.new(1, -16, 1, -80)
+Scroll.Position = UDim2.new(0, 8, 0, 74)
 Scroll.BackgroundTransparency = 1
+Scroll.BorderSizePixel = 0
 Scroll.ScrollBarThickness = 3
 Scroll.ScrollBarImageColor3 = COLORS.text
 Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -977,75 +968,80 @@ Layout.SortOrder = Enum.SortOrder.LayoutOrder
 
 -- EMPTY STATE FRAME
 local EmptyFrame = Instance.new("Frame", Scroll)
-EmptyFrame.Size = UDim2.new(1, 0, 0, 148)
+EmptyFrame.Size = UDim2.new(1, 0, 0, 134)
 EmptyFrame.BackgroundColor3 = COLORS.panelSoft
 EmptyFrame.BorderSizePixel = 0
-addCorner(EmptyFrame, 10)
+EmptyFrame.ClipsDescendants = true
+addCorner(EmptyFrame, 12)
 addStroke(EmptyFrame, COLORS.line, 1, 0.4)
 
 local EmptyIcon = Instance.new("ImageLabel", EmptyFrame)
-EmptyIcon.Size = UDim2.new(0, 28, 0, 28)
-EmptyIcon.Position = UDim2.new(0.5, -14, 0, 20)
+EmptyIcon.Size = UDim2.new(0, 24, 0, 24)
+EmptyIcon.Position = UDim2.new(0.5, -12, 0, 16)
 EmptyIcon.BackgroundTransparency = 1
 EmptyIcon.Image = getIcon("FOLDER")
 EmptyIcon.ImageColor3 = COLORS.text
 
 local EmptyLabel = Instance.new("TextLabel", EmptyFrame)
-EmptyLabel.Size = UDim2.new(1, -24, 0, 42)
-EmptyLabel.Position = UDim2.new(0, 12, 0, 56)
+EmptyLabel.Size = UDim2.new(1, -20, 0, 42)
+EmptyLabel.Position = UDim2.new(0, 10, 0, 46)
 EmptyLabel.BackgroundTransparency = 1
 EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
 EmptyLabel.TextColor3 = COLORS.muted
 EmptyLabel.Font = Enum.Font.GothamMedium
-EmptyLabel.TextSize = 9
+EmptyLabel.TextSize = 8
 EmptyLabel.TextWrapped = true
 
 local EmptyCaption = Instance.new("TextLabel", EmptyFrame)
-EmptyCaption.Size = UDim2.new(1, -24, 0, 14)
-EmptyCaption.Position = UDim2.new(0, 12, 1, -20)
+EmptyCaption.Size = UDim2.new(1, -20, 0, 14)
+EmptyCaption.Position = UDim2.new(0, 10, 1, -20)
 EmptyCaption.BackgroundTransparency = 1
 EmptyCaption.Text = "DELTA -> DELTA -> WORKSPACE -> IKYY  /  iOS ALL FILES"
 EmptyCaption.TextColor3 = COLORS.dim
 EmptyCaption.Font = Enum.Font.GothamBold
-EmptyCaption.TextSize = 8
+EmptyCaption.TextSize = 7
 EmptyCaption.TextXAlignment = Enum.TextXAlignment.Center
+EmptyCaption.TextTruncate = Enum.TextTruncate.AtEnd
 
 -- STATS BAR
 local StatsBar = Instance.new("Frame", Main)
-StatsBar.Size = UDim2.new(1, -20, 0, 28)
-StatsBar.Position = UDim2.new(0, 10, 1, -34)
+StatsBar.Size = UDim2.new(1, -18, 0, 25)
+StatsBar.Position = UDim2.new(0, 9, 1, -31)
 StatsBar.BackgroundColor3 = COLORS.panelSoft
 StatsBar.BorderSizePixel = 0
-addCorner(StatsBar, 8)
+StatsBar.ClipsDescendants = true
+addCorner(StatsBar, 11)
 addStroke(StatsBar, COLORS.line, 1, 0.4)
 
 local StatsDot = Instance.new("Frame", StatsBar)
 StatsDot.Size = UDim2.new(0, 6, 0, 6)
-StatsDot.Position = UDim2.new(0, 10, 0.5, -3)
+StatsDot.Position = UDim2.new(0, 9, 0.5, -3)
 StatsDot.BackgroundColor3 = COLORS.text
 StatsDot.BorderSizePixel = 0
 addCorner(StatsDot, 3)
 
 local StatsText = Instance.new("TextLabel", StatsBar)
 StatsText.Size = UDim2.new(1, -24, 1, 0)
-StatsText.Position = UDim2.new(0, 22, 0, 0)
+StatsText.Position = UDim2.new(0, 20, 0, 0)
 StatsText.BackgroundTransparency = 1
 StatsText.Text = "DARK WHITE  |  iOS Auto Scan: Ready  |  Files: 0"
 StatsText.TextColor3 = COLORS.muted
 StatsText.Font = Enum.Font.GothamMedium
 StatsText.TextSize = 8
 StatsText.TextXAlignment = Enum.TextXAlignment.Left
+StatsText.TextTruncate = Enum.TextTruncate.AtEnd
 
 -- NOTIFICATION POP-UP
 local function notify(title, msg, color)
     color = color or COLORS.text
     local notif = Instance.new("Frame", UI)
-    notif.Size = UDim2.new(0, 290, 0, 56)
-    notif.Position = UDim2.new(1, -306, 1, -74)
+    notif.Size = UDim2.new(0, 260, 0, 52)
+    notif.Position = UDim2.new(1, -274, 1, -66)
     notif.BackgroundColor3 = COLORS.panelRaised
     notif.BorderSizePixel = 0
+    notif.ClipsDescendants = true
     notif.ZIndex = 250
-    addCorner(notif, 10)
+    addCorner(notif, 12)
 
     local notifStroke = addStroke(notif, color, 1.2, 0.15)
 
@@ -1058,13 +1054,14 @@ local function notify(title, msg, color)
     addCorner(notifAccent, 2)
 
     local t = Instance.new("TextLabel", notif)
-    t.Size = UDim2.new(1, -24, 0, 16); t.Position = UDim2.new(0, 20, 0, 8)
+    t.Size = UDim2.new(1, -22, 0, 15); t.Position = UDim2.new(0, 18, 0, 7)
     t.BackgroundTransparency = 1; t.Text = title
     t.TextColor3 = COLORS.text; t.Font = Enum.Font.GothamBold
-    t.TextSize = 10; t.TextXAlignment = Enum.TextXAlignment.Left; t.ZIndex = 251
+    t.TextSize = 9; t.TextXAlignment = Enum.TextXAlignment.Left
+    t.TextTruncate = Enum.TextTruncate.AtEnd; t.ZIndex = 251
 
     local d = Instance.new("TextLabel", notif)
-    d.Size = UDim2.new(1, -24, 0, 22); d.Position = UDim2.new(0, 20, 0, 25)
+    d.Size = UDim2.new(1, -22, 0, 22); d.Position = UDim2.new(0, 18, 0, 23)
     d.BackgroundTransparency = 1; d.Text = msg
     d.TextColor3 = COLORS.muted; d.Font = Enum.Font.GothamMedium
     d.TextSize = 8; d.TextXAlignment = Enum.TextXAlignment.Left
@@ -1095,28 +1092,30 @@ PickerOverlay.ZIndex = 200
 PickerOverlay.Visible = false
 
 local PickerBox = Instance.new("Frame", PickerOverlay)
-PickerBox.Size = UDim2.new(0, 300, 0, 214)
-PickerBox.Position = UDim2.new(0.5, -150, 0.5, -107)
+PickerBox.Size = UDim2.new(0, 286, 0, 206)
+PickerBox.Position = UDim2.new(0.5, -143, 0.5, -103)
 PickerBox.BackgroundColor3 = COLORS.panel
 PickerBox.BorderSizePixel = 0
+PickerBox.ClipsDescendants = true
 PickerBox.ZIndex = 201
-addCorner(PickerBox, 12)
-addStroke(PickerBox, COLORS.line, 1.5, 0.15)
+addCorner(PickerBox, 15)
+addStroke(PickerBox, COLORS.line, 1.4, 0.15)
 
 local PickerTitle = Instance.new("TextLabel", PickerBox)
-PickerTitle.Size = UDim2.new(1, -24, 0, 18)
-PickerTitle.Position = UDim2.new(0, 12, 0, 12)
+PickerTitle.Size = UDim2.new(1, -22, 0, 17)
+PickerTitle.Position = UDim2.new(0, 11, 0, 11)
 PickerTitle.BackgroundTransparency = 1
 PickerTitle.Text = "PILIH TIPE CONTAINER"
 PickerTitle.TextColor3 = COLORS.text
 PickerTitle.Font = Enum.Font.GothamBold
-PickerTitle.TextSize = 11
+PickerTitle.TextSize = 10
 PickerTitle.TextXAlignment = Enum.TextXAlignment.Left
+PickerTitle.TextTruncate = Enum.TextTruncate.AtEnd
 PickerTitle.ZIndex = 202
 
 local PickerSub = Instance.new("TextLabel", PickerBox)
-PickerSub.Size = UDim2.new(1, -24, 0, 14)
-PickerSub.Position = UDim2.new(0, 12, 0, 31)
+PickerSub.Size = UDim2.new(1, -22, 0, 14)
+PickerSub.Position = UDim2.new(0, 11, 0, 29)
 PickerSub.BackgroundTransparency = 1
 PickerSub.Text = "File: -"
 PickerSub.TextColor3 = COLORS.muted
@@ -1130,16 +1129,17 @@ local activePickerCallback = nil
 
 local function makePickerOption(labelText, yPos, chosenClass)
     local btn = Instance.new("TextButton", PickerBox)
-    btn.Size = UDim2.new(1, -24, 0, 34)
-    btn.Position = UDim2.new(0, 12, 0, yPos)
+    btn.Size = UDim2.new(1, -22, 0, 32)
+    btn.Position = UDim2.new(0, 11, 0, yPos)
     btn.BackgroundColor3 = COLORS.panelSoft
     btn.BorderSizePixel = 0
     btn.Text = labelText
     btn.TextColor3 = COLORS.text
     btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 9
+    btn.TextSize = 8
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
     btn.ZIndex = 202
-    addCorner(btn, 8)
+    addCorner(btn, 10)
     addStroke(btn, COLORS.line, 1, 0.25)
 
     btn.MouseButton1Click:Connect(function()
@@ -1150,13 +1150,13 @@ local function makePickerOption(labelText, yPos, chosenClass)
     end)
 end
 
-makePickerOption("Script  (Server / General)", 54, "Script")
-makePickerOption("LocalScript  (Client)", 94, "LocalScript")
-makePickerOption("ModuleScript  (Shared / Module)", 134, "ModuleScript")
+makePickerOption("Script  (Server / General)", 51, "Script")
+makePickerOption("LocalScript  (Client)", 89, "LocalScript")
+makePickerOption("ModuleScript  (Shared / Module)", 127, "ModuleScript")
 
 local PickerCancel = Instance.new("TextButton", PickerBox)
-PickerCancel.Size = UDim2.new(1, -24, 0, 26)
-PickerCancel.Position = UDim2.new(0, 12, 1, -34)
+PickerCancel.Size = UDim2.new(1, -22, 0, 26)
+PickerCancel.Position = UDim2.new(0, 11, 1, -34)
 PickerCancel.BackgroundColor3 = COLORS.panelRaised
 PickerCancel.BorderSizePixel = 0
 PickerCancel.Text = "BATAL"
@@ -1164,7 +1164,7 @@ PickerCancel.TextColor3 = COLORS.muted
 PickerCancel.Font = Enum.Font.GothamBold
 PickerCancel.TextSize = 8
 PickerCancel.ZIndex = 202
-addCorner(PickerCancel, 7)
+addCorner(PickerCancel, 9)
 
 PickerCancel.MouseButton1Click:Connect(function()
     local cb = activePickerCallback
@@ -1179,6 +1179,159 @@ local function promptContainerType(fileInfo, onSelected)
     PickerOverlay.Visible = true
 end
 
+-- POP-UP EDIT ISI FILE & SAVE
+local EditorOverlay = Instance.new("Frame", UI)
+EditorOverlay.Name = "FileEditorModal"
+EditorOverlay.Size = UDim2.new(1, 0, 1, 0)
+EditorOverlay.BackgroundColor3 = COLORS.overlay
+EditorOverlay.BackgroundTransparency = COLORS.overlayTrans
+EditorOverlay.BorderSizePixel = 0
+EditorOverlay.ZIndex = 220
+EditorOverlay.Visible = false
+
+local EditorBox = Instance.new("Frame", EditorOverlay)
+EditorBox.Size = UDim2.new(0, 326, 0, 316)
+EditorBox.Position = UDim2.new(0.5, -163, 0.5, -158)
+EditorBox.BackgroundColor3 = COLORS.panel
+EditorBox.BorderSizePixel = 0
+EditorBox.ClipsDescendants = true
+EditorBox.ZIndex = 221
+addCorner(EditorBox, 16)
+addStroke(EditorBox, COLORS.line, 1.4, 0.14)
+
+local EditorTitle = Instance.new("TextLabel", EditorBox)
+EditorTitle.Size = UDim2.new(1, -20, 0, 16)
+EditorTitle.Position = UDim2.new(0, 10, 0, 9)
+EditorTitle.BackgroundTransparency = 1
+EditorTitle.Text = "EDIT & SAVE FILE"
+EditorTitle.TextColor3 = COLORS.text
+EditorTitle.Font = Enum.Font.GothamBold
+EditorTitle.TextSize = 10
+EditorTitle.TextXAlignment = Enum.TextXAlignment.Left
+EditorTitle.TextTruncate = Enum.TextTruncate.AtEnd
+EditorTitle.ZIndex = 222
+
+local EditorPathInput = Instance.new("TextBox", EditorBox)
+EditorPathInput.Size = UDim2.new(1, -20, 0, 24)
+EditorPathInput.Position = UDim2.new(0, 10, 0, 28)
+EditorPathInput.BackgroundColor3 = COLORS.panelSoft
+EditorPathInput.BorderSizePixel = 0
+EditorPathInput.ClearTextOnFocus = false
+EditorPathInput.Text = ""
+EditorPathInput.PlaceholderText = "Path save file..."
+EditorPathInput.TextColor3 = COLORS.muted
+EditorPathInput.PlaceholderColor3 = COLORS.dim
+EditorPathInput.Font = Enum.Font.GothamMedium
+EditorPathInput.TextSize = 8
+EditorPathInput.TextXAlignment = Enum.TextXAlignment.Left
+EditorPathInput.ZIndex = 222
+addCorner(EditorPathInput, 9)
+addStroke(EditorPathInput, COLORS.line, 1, 0.35)
+
+local EditorScroll = Instance.new("ScrollingFrame", EditorBox)
+EditorScroll.Size = UDim2.new(1, -20, 1, -98)
+EditorScroll.Position = UDim2.new(0, 10, 0, 57)
+EditorScroll.BackgroundColor3 = COLORS.panelSoft
+EditorScroll.BorderSizePixel = 0
+EditorScroll.ScrollBarThickness = 4
+EditorScroll.ScrollBarImageColor3 = COLORS.text
+EditorScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+EditorScroll.ScrollingDirection = Enum.ScrollingDirection.XY
+EditorScroll.ElasticBehavior = Enum.ElasticBehavior.Always
+EditorScroll.ZIndex = 222
+addCorner(EditorScroll, 10)
+addStroke(EditorScroll, COLORS.line, 1, 0.35)
+
+local EditorTextBox = Instance.new("TextBox", EditorScroll)
+EditorTextBox.Size = UDim2.new(0, 620, 0, 420)
+EditorTextBox.AutomaticSize = Enum.AutomaticSize.XY
+EditorTextBox.BackgroundTransparency = 1
+EditorTextBox.BorderSizePixel = 0
+EditorTextBox.ClearTextOnFocus = false
+EditorTextBox.MultiLine = true
+EditorTextBox.TextWrapped = false
+EditorTextBox.Text = ""
+EditorTextBox.PlaceholderText = "Tulis atau edit isi file di sini..."
+EditorTextBox.TextColor3 = COLORS.text
+EditorTextBox.PlaceholderColor3 = COLORS.dim
+EditorTextBox.Font = Enum.Font.Code
+EditorTextBox.TextSize = 9
+EditorTextBox.TextXAlignment = Enum.TextXAlignment.Left
+EditorTextBox.TextYAlignment = Enum.TextYAlignment.Top
+EditorTextBox.ZIndex = 223
+
+local EditorPad = Instance.new("UIPadding", EditorTextBox)
+EditorPad.PaddingTop = UDim.new(0, 8)
+EditorPad.PaddingBottom = UDim.new(0, 8)
+EditorPad.PaddingLeft = UDim.new(0, 8)
+EditorPad.PaddingRight = UDim.new(0, 12)
+
+local EditorSaveBtn = Instance.new("TextButton", EditorBox)
+EditorSaveBtn.Size = UDim2.new(0.62, -14, 0, 28)
+EditorSaveBtn.Position = UDim2.new(0, 10, 1, -36)
+EditorSaveBtn.BackgroundColor3 = COLORS.accent
+EditorSaveBtn.BorderSizePixel = 0
+EditorSaveBtn.Text = "SAVE FILE"
+EditorSaveBtn.TextColor3 = COLORS.accentInk
+EditorSaveBtn.Font = Enum.Font.GothamBold
+EditorSaveBtn.TextSize = 9
+EditorSaveBtn.TextTruncate = Enum.TextTruncate.AtEnd
+EditorSaveBtn.ZIndex = 222
+addCorner(EditorSaveBtn, 10)
+
+local EditorCloseBtn = Instance.new("TextButton", EditorBox)
+EditorCloseBtn.Size = UDim2.new(0.38, -10, 0, 28)
+EditorCloseBtn.Position = UDim2.new(0.62, 4, 1, -36)
+EditorCloseBtn.BackgroundColor3 = COLORS.panelRaised
+EditorCloseBtn.BorderSizePixel = 0
+EditorCloseBtn.Text = "TUTUP"
+EditorCloseBtn.TextColor3 = COLORS.muted
+EditorCloseBtn.Font = Enum.Font.GothamBold
+EditorCloseBtn.TextSize = 8
+EditorCloseBtn.TextTruncate = Enum.TextTruncate.AtEnd
+EditorCloseBtn.ZIndex = 222
+addCorner(EditorCloseBtn, 10)
+
+local activeEditingFile = nil
+
+local function openFileEditor(fileInfo)
+    if not fileInfo then return end
+    activeEditingFile = fileInfo
+    local raw = safeReadFile(fileInfo.path)
+    if type(raw) ~= "string" then
+        raw = ""
+    end
+    raw = raw:gsub("%z+$", "")
+    EditorTitle.Text = "EDIT: " .. tostring(fileInfo.name)
+    EditorPathInput.Text = tostring(fileInfo.path)
+    EditorTextBox.Text = raw
+    EditorScroll.CanvasPosition = Vector2.new(0, 0)
+    EditorOverlay.Visible = true
+end
+
+EditorCloseBtn.MouseButton1Click:Connect(function()
+    activeEditingFile = nil
+    EditorOverlay.Visible = false
+end)
+
+EditorSaveBtn.MouseButton1Click:Connect(function()
+    local targetPath = EditorPathInput.Text
+    if (not targetPath or targetPath:gsub("%s+", "") == "") and activeEditingFile then
+        targetPath = activeEditingFile.path
+    end
+    local ok, msg = writeFileSafe(targetPath, EditorTextBox.Text)
+    if ok then
+        if activeEditingFile then
+            activeEditingFile.path = targetPath
+            activeEditingFile.name = getFileName(targetPath)
+            activeEditingFile.ftype = getFileType(activeEditingFile.name)
+        end
+        notify("SAVE BERHASIL", msg, COLORS.success)
+    else
+        notify("SAVE GAGAL", msg, COLORS.danger)
+    end
+end)
+
 -- POP-UP EXPORT STUDIO LITE TO FILE
 local ExportOverlay = Instance.new("Frame", UI)
 ExportOverlay.Name = "StudioLiteExportModal"
@@ -1190,51 +1343,53 @@ ExportOverlay.ZIndex = 210
 ExportOverlay.Visible = false
 
 local ExportBox = Instance.new("Frame", ExportOverlay)
-ExportBox.Size = UDim2.new(0, 320, 0, 300)
-ExportBox.Position = UDim2.new(0.5, -160, 0.5, -150)
+ExportBox.Size = UDim2.new(0, 304, 0, 286)
+ExportBox.Position = UDim2.new(0.5, -152, 0.5, -143)
 ExportBox.BackgroundColor3 = COLORS.panel
 ExportBox.BorderSizePixel = 0
+ExportBox.ClipsDescendants = true
 ExportBox.ZIndex = 211
-addCorner(ExportBox, 12)
-addStroke(ExportBox, COLORS.line, 1.5, 0.15)
+addCorner(ExportBox, 15)
+addStroke(ExportBox, COLORS.line, 1.4, 0.14)
 
 local ExportTitle = Instance.new("TextLabel", ExportBox)
-ExportTitle.Size = UDim2.new(1, -24, 0, 18)
-ExportTitle.Position = UDim2.new(0, 12, 0, 10)
+ExportTitle.Size = UDim2.new(1, -20, 0, 16)
+ExportTitle.Position = UDim2.new(0, 10, 0, 10)
 ExportTitle.BackgroundTransparency = 1
 ExportTitle.Text = "EXPORT STUDIO LITE -> FILE"
 ExportTitle.TextColor3 = COLORS.text
 ExportTitle.Font = Enum.Font.GothamBold
-ExportTitle.TextSize = 10
+ExportTitle.TextSize = 9
 ExportTitle.TextXAlignment = Enum.TextXAlignment.Left
+ExportTitle.TextTruncate = Enum.TextTruncate.AtEnd
 ExportTitle.ZIndex = 212
 
 local ExportPathInput = Instance.new("TextBox", ExportBox)
-ExportPathInput.Size = UDim2.new(1, -24, 0, 28)
-ExportPathInput.Position = UDim2.new(0, 12, 0, 32)
+ExportPathInput.Size = UDim2.new(1, -20, 0, 26)
+ExportPathInput.Position = UDim2.new(0, 10, 0, 30)
 ExportPathInput.BackgroundColor3 = COLORS.panelSoft
 ExportPathInput.BorderSizePixel = 0
 ExportPathInput.ClearTextOnFocus = false
 ExportPathInput.Text = ""
-ExportPathInput.PlaceholderText = "Path file tujuan (contoh: Delta/Delta/Workspace/ikyy/hasil)"
+ExportPathInput.PlaceholderText = "Path file tujuan..."
 ExportPathInput.TextColor3 = COLORS.text
 ExportPathInput.PlaceholderColor3 = COLORS.dim
 ExportPathInput.Font = Enum.Font.GothamMedium
 ExportPathInput.TextSize = 8
 ExportPathInput.TextXAlignment = Enum.TextXAlignment.Left
 ExportPathInput.ZIndex = 212
-addCorner(ExportPathInput, 7)
+addCorner(ExportPathInput, 9)
 addStroke(ExportPathInput, COLORS.line, 1, 0.35)
 
 local ExportList = Instance.new("ScrollingFrame", ExportBox)
-ExportList.Size = UDim2.new(1, -24, 0, 168)
-ExportList.Position = UDim2.new(0, 12, 0, 68)
+ExportList.Size = UDim2.new(1, -20, 0, 160)
+ExportList.Position = UDim2.new(0, 10, 0, 62)
 ExportList.BackgroundColor3 = COLORS.panelSoft
 ExportList.BorderSizePixel = 0
 ExportList.ScrollBarThickness = 3
 ExportList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 ExportList.ZIndex = 212
-addCorner(ExportList, 8)
+addCorner(ExportList, 10)
 
 local ExportListLayout = Instance.new("UIListLayout", ExportList)
 ExportListLayout.Padding = UDim.new(0, 5)
@@ -1243,28 +1398,30 @@ ExportListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 local selectedExportContainer = nil
 
 local ExportSaveBtn = Instance.new("TextButton", ExportBox)
-ExportSaveBtn.Size = UDim2.new(0.62, -16, 0, 30)
-ExportSaveBtn.Position = UDim2.new(0, 12, 1, -40)
+ExportSaveBtn.Size = UDim2.new(0.62, -14, 0, 28)
+ExportSaveBtn.Position = UDim2.new(0, 10, 1, -36)
 ExportSaveBtn.BackgroundColor3 = COLORS.accent
 ExportSaveBtn.BorderSizePixel = 0
 ExportSaveBtn.Text = "SAVE TO FILE"
 ExportSaveBtn.TextColor3 = COLORS.accentInk
 ExportSaveBtn.Font = Enum.Font.GothamBold
-ExportSaveBtn.TextSize = 9
+ExportSaveBtn.TextSize = 8
+ExportSaveBtn.TextTruncate = Enum.TextTruncate.AtEnd
 ExportSaveBtn.ZIndex = 212
-addCorner(ExportSaveBtn, 7)
+addCorner(ExportSaveBtn, 10)
 
 local ExportCloseBtn = Instance.new("TextButton", ExportBox)
-ExportCloseBtn.Size = UDim2.new(0.38, -12, 0, 30)
-ExportCloseBtn.Position = UDim2.new(0.62, 4, 1, -40)
+ExportCloseBtn.Size = UDim2.new(0.38, -10, 0, 28)
+ExportCloseBtn.Position = UDim2.new(0.62, 4, 1, -36)
 ExportCloseBtn.BackgroundColor3 = COLORS.panelRaised
 ExportCloseBtn.BorderSizePixel = 0
 ExportCloseBtn.Text = "TUTUP"
 ExportCloseBtn.TextColor3 = COLORS.muted
 ExportCloseBtn.Font = Enum.Font.GothamBold
 ExportCloseBtn.TextSize = 8
+ExportCloseBtn.TextTruncate = Enum.TextTruncate.AtEnd
 ExportCloseBtn.ZIndex = 212
-addCorner(ExportCloseBtn, 7)
+addCorner(ExportCloseBtn, 10)
 
 local function refreshExportModal()
     for _, c in ipairs(ExportList:GetChildren()) do
@@ -1289,7 +1446,7 @@ local function refreshExportModal()
 
     for idx, entry in ipairs(items) do
         local rowBtn = Instance.new("TextButton", ExportList)
-        rowBtn.Size = UDim2.new(1, -8, 0, 32)
+        rowBtn.Size = UDim2.new(1, -8, 0, 30)
         rowBtn.BackgroundColor3 = COLORS.panelRaised
         rowBtn.BorderSizePixel = 0
         rowBtn.Text = string.format("[%s] %s", entry.className, entry.name)
@@ -1299,7 +1456,7 @@ local function refreshExportModal()
         rowBtn.TextXAlignment = Enum.TextXAlignment.Left
         rowBtn.TextTruncate = Enum.TextTruncate.AtEnd
         rowBtn.ZIndex = 213
-        addCorner(rowBtn, 6)
+        addCorner(rowBtn, 9)
         addStroke(rowBtn, COLORS.line, 1, 0.35)
 
         local pad = Instance.new("UIPadding", rowBtn)
@@ -1366,7 +1523,7 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- CARD BUILDER + SEARCH FILTER
+-- CARD BUILDER + EDIT + INSERT + SEARCH FILTER
 local totalLoaded = 0
 local scannedAllFiles = {}
 local visibleCardCount = 0
@@ -1374,50 +1531,81 @@ local visibleCardCount = 0
 local function buildFileCard(fileInfo)
     local card = Instance.new("Frame", Scroll)
     card.Name = "FileCard"
-    card.Size = UDim2.new(1, 0, 0, 54)
+    card.Size = UDim2.new(1, 0, 0, 52)
     card.BackgroundColor3 = COLORS.panelSoft
     card.BorderSizePixel = 0
-    addCorner(card, 9)
+    card.ClipsDescendants = true
+    addCorner(card, 11)
     addStroke(card, COLORS.line, 1, 0.35)
 
     local typeBadge = Instance.new("Frame", card)
-    typeBadge.Size = UDim2.new(0, 40, 0, 18); typeBadge.Position = UDim2.new(0, 10, 0, 8)
+    typeBadge.Size = UDim2.new(0, 34, 0, 17); typeBadge.Position = UDim2.new(0, 8, 0, 8)
     typeBadge.BackgroundColor3 = COLORS.panelRaised
     typeBadge.BorderSizePixel = 0
-    addCorner(typeBadge, 5)
+    typeBadge.ClipsDescendants = true
+    addCorner(typeBadge, 7)
     addStroke(typeBadge, COLORS.line, 1, 0.35)
 
     local typeText = Instance.new("TextLabel", typeBadge)
-    typeText.Size = UDim2.new(1, 0, 1, 0)
+    typeText.Size = UDim2.new(1, -4, 1, 0)
+    typeText.Position = UDim2.new(0, 2, 0, 0)
     typeText.BackgroundTransparency = 1
     typeText.Text = fileInfo.ftype
     typeText.TextColor3 = COLORS.text
-    typeText.Font = Enum.Font.GothamBold; typeText.TextSize = 8
+    typeText.Font = Enum.Font.GothamBold; typeText.TextSize = 7
+    typeText.TextTruncate = Enum.TextTruncate.AtEnd
 
     local nameLbl = Instance.new("TextLabel", card)
-    nameLbl.Size = UDim2.new(1, -132, 0, 16); nameLbl.Position = UDim2.new(0, 56, 0, 7)
+    nameLbl.Size = UDim2.new(1, -148, 0, 15); nameLbl.Position = UDim2.new(0, 47, 0, 7)
     nameLbl.BackgroundTransparency = 1; nameLbl.Text = fileInfo.name
     nameLbl.TextColor3 = COLORS.text; nameLbl.Font = Enum.Font.GothamBold
-    nameLbl.TextSize = 10; nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.TextSize = 9; nameLbl.TextXAlignment = Enum.TextXAlignment.Left
     nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
     local pathLbl = Instance.new("TextLabel", card)
-    pathLbl.Size = UDim2.new(1, -132, 0, 14); pathLbl.Position = UDim2.new(0, 56, 0, 26)
+    pathLbl.Size = UDim2.new(1, -148, 0, 14); pathLbl.Position = UDim2.new(0, 47, 0, 25)
     pathLbl.BackgroundTransparency = 1; pathLbl.Text = fileInfo.path
     pathLbl.TextColor3 = COLORS.dim; pathLbl.Font = Enum.Font.GothamMedium
-    pathLbl.TextSize = 8; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
+    pathLbl.TextSize = 7; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
     pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
+    -- EDIT BUTTON
+    local editFrame = Instance.new("Frame", card)
+    editFrame.Size = UDim2.new(0, 40, 0, 26); editFrame.Position = UDim2.new(1, -100, 0.5, -13)
+    editFrame.BackgroundColor3 = COLORS.panelRaised
+    editFrame.BorderSizePixel = 0
+    editFrame.ClipsDescendants = true
+    addCorner(editFrame, 9)
+    addStroke(editFrame, COLORS.line, 1, 0.35)
+
+    local editBtn = Instance.new("TextButton", editFrame)
+    editBtn.Size = UDim2.new(1, 0, 1, 0)
+    editBtn.BackgroundTransparency = 1
+    editBtn.Text = "EDIT"
+    editBtn.TextColor3 = COLORS.text
+    editBtn.Font = Enum.Font.GothamBold
+    editBtn.TextSize = 8
+    editBtn.TextTruncate = Enum.TextTruncate.AtEnd
+
+    editBtn.MouseButton1Click:Connect(function()
+        openFileEditor(fileInfo)
+    end)
+
+    -- INSERT BUTTON
     local insertFrame = Instance.new("Frame", card)
-    insertFrame.Size = UDim2.new(0, 66, 0, 28); insertFrame.Position = UDim2.new(1, -76, 0.5, -14)
+    insertFrame.Size = UDim2.new(0, 50, 0, 26); insertFrame.Position = UDim2.new(1, -56, 0.5, -13)
     insertFrame.BackgroundColor3 = COLORS.accent
-    addCorner(insertFrame, 7)
+    insertFrame.BorderSizePixel = 0
+    insertFrame.ClipsDescendants = true
+    addCorner(insertFrame, 9)
 
     local insertText = Instance.new("TextLabel", insertFrame)
-    insertText.Size = UDim2.new(1, 0, 1, 0)
+    insertText.Size = UDim2.new(1, -4, 1, 0)
+    insertText.Position = UDim2.new(0, 2, 0, 0)
     insertText.BackgroundTransparency = 1; insertText.Text = "INSERT"
     insertText.TextColor3 = COLORS.accentInk
     insertText.Font = Enum.Font.GothamBold; insertText.TextSize = 8
+    insertText.TextTruncate = Enum.TextTruncate.AtEnd
 
     local insertBtn = Instance.new("TextButton", insertFrame)
     insertBtn.Size = UDim2.new(1, 0, 1, 0)
@@ -1531,23 +1719,6 @@ ScanClick.MouseButton1Click:Connect(function()
     runScan(true)
 end)
 
--- MINIMIZE / CLOSE
-CloseClick.MouseButton1Click:Connect(function() UI:Destroy() end)
-
-local minimized = false
-MinClick.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    if minimized then
-        Content.Visible  = false
-        StatsBar.Visible = false
-        Main.Size = UDim2.new(0, SQUARE_SIZE, 0, 54)
-    else
-        Content.Visible  = true
-        StatsBar.Visible = true
-        Main.Size = UDim2.new(0, SQUARE_SIZE, 0, SQUARE_SIZE)
-    end
-end)
-
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.8 loaded | iOS Auto Scan All Files (*.*) | DARK WHITE")
+print("⚡ IKYY PROJECT IMPORTER v4.9 loaded | iOS Auto Scan + Editor & Save | DARK WHITE")
