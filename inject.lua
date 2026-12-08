@@ -25,22 +25,14 @@ _G.IKYY_RAW_SOURCES = _G.IKYY_RAW_SOURCES or {}
 _G.IKYY_EXPORT_TARGETS = _G.IKYY_EXPORT_TARGETS or {}
 
 local ICONS = {
-    PACKAGE        = "https://img.icons8.com/material-rounded/50/FFFFFF/package.png",
-    SEARCH         = "https://img.icons8.com/material-rounded/50/FFFFFF/search.png",
     CHEVRON_RIGHT  = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-right.png",
     CHEVRON_LEFT   = "https://img.icons8.com/material-rounded/50/FFFFFF/chevron-left.png",
-    FOLDER         = "https://img.icons8.com/material-rounded/50/FFFFFF/opened-folder.png",
-    REFRESH        = "https://img.icons8.com/material-rounded/50/FFFFFF/synchronize.png",
     CODE_SLOT      = "https://img.icons8.com/material-rounded/50/FFFFFF/code-file.png"
 }
 
 local ICON_FALLBACKS = {
-    PACKAGE        = "rbxassetid://10709791437",
-    SEARCH         = "rbxassetid://10709796118",
     CHEVRON_RIGHT  = "rbxassetid://10709782525",
     CHEVRON_LEFT   = "rbxassetid://10709782230",
-    FOLDER         = "rbxassetid://10709790172",
-    REFRESH        = "rbxassetid://10709793382",
     CODE_SLOT      = "rbxassetid://10709810948"
 }
 
@@ -1174,7 +1166,7 @@ local function addStroke(parent, color, thickness, transparency)
     return stroke
 end
 
--- ICON KIRI SEBAGAI OPEN / CLOSE GUI
+-- ICON DI TENGAH SUDUT KIRI SEBAGAI OPEN / CLOSE GUI (SATU-SATUNYA ICON)
 local ToggleFrame = Instance.new("Frame", UI)
 ToggleFrame.Name = "ToggleFrame"
 ToggleFrame.Size = UDim2.new(0, 42, 0, 42)
@@ -1212,7 +1204,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then tDragToggle = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then tDragToggle = false end
 end)
 
 -- MAIN CONTAINER COMPACT & MELENGKUNG RAPI (356 x 356)
@@ -1234,7 +1226,7 @@ ToggleBtn.MouseButton1Click:Connect(function()
     ToggleIcon.Image = Main.Visible and getIcon("CHEVRON_LEFT") or getIcon("CHEVRON_RIGHT")
 end)
 
--- HEADER BAR (TANPA TOMBOL MINIMIZE / CLOSE)
+-- HEADER BAR (TANPA ICON)
 local TitleBar = Instance.new("Frame", Main)
 TitleBar.Size = UDim2.new(1, 0, 0, 44)
 TitleBar.BackgroundColor3 = COLORS.panel
@@ -1248,18 +1240,9 @@ HeaderLine.BackgroundColor3 = COLORS.line
 HeaderLine.BackgroundTransparency = 0.5
 HeaderLine.BorderSizePixel = 0
 
-local TitleIcon = Instance.new("ImageLabel", TitleBar)
-TitleIcon.Size = UDim2.new(0, 18, 0, 18)
-TitleIcon.Position = UDim2.new(0, 10, 0.5, -9)
-TitleIcon.BackgroundColor3 = COLORS.panelSoft
-TitleIcon.BorderSizePixel = 0
-addCorner(TitleIcon, 7)
-TitleIcon.Image = getIcon("PACKAGE")
-TitleIcon.ImageColor3 = COLORS.text
-
 local TitleText = Instance.new("TextLabel", TitleBar)
-TitleText.Size = UDim2.new(1, -40, 0, 15)
-TitleText.Position = UDim2.new(0, 34, 0, 7)
+TitleText.Size = UDim2.new(1, -24, 0, 15)
+TitleText.Position = UDim2.new(0, 12, 0, 7)
 TitleText.BackgroundTransparency = 1
 TitleText.Text = "IKYY PROJECT  •  DARK WHITE"
 TitleText.TextColor3 = COLORS.text
@@ -1269,8 +1252,8 @@ TitleText.TextXAlignment = Enum.TextXAlignment.Left
 TitleText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local TitleSubtitle = Instance.new("TextLabel", TitleBar)
-TitleSubtitle.Size = UDim2.new(1, -40, 0, 12)
-TitleSubtitle.Position = UDim2.new(0, 34, 0, 23)
+TitleSubtitle.Size = UDim2.new(1, -24, 0, 12)
+TitleSubtitle.Position = UDim2.new(0, 12, 0, 23)
 TitleSubtitle.BackgroundTransparency = 1
 TitleSubtitle.Text = "1. FILE LIST SEARCH  •  2. SL EXPLORER SCAN"
 TitleSubtitle.TextColor3 = COLORS.muted
@@ -1316,7 +1299,7 @@ addCorner(SearchTabBtn, 8)
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
 TitleBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
         dragToggle = true; dragStart = input.Position; startPos = Main.Position
     end
 end)
@@ -1327,7 +1310,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragToggle = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then dragToggle = false end
 end)
 
 -- MAIN CONTENT AREA (FILES TAB)
@@ -1351,22 +1334,14 @@ ScanBtn.BorderSizePixel = 0
 ScanBtn.ClipsDescendants = true
 addCorner(ScanBtn, 10)
 
-local ScanIcon = Instance.new("ImageLabel", ScanBtn)
-ScanIcon.Size = UDim2.new(0, 12, 0, 12)
-ScanIcon.Position = UDim2.new(0, 9, 0.5, -6)
-ScanIcon.BackgroundTransparency = 1
-ScanIcon.Image = getIcon("REFRESH")
-ScanIcon.ImageColor3 = COLORS.accentInk
-
 local ScanText = Instance.new("TextLabel", ScanBtn)
-ScanText.Size = UDim2.new(1, -25, 1, 0)
-ScanText.Position = UDim2.new(0, 24, 0, 0)
+ScanText.Size = UDim2.new(1, -12, 1, 0)
+ScanText.Position = UDim2.new(0, 6, 0, 0)
 ScanText.BackgroundTransparency = 1
 ScanText.Text = "REFRESH ALL FILES"
 ScanText.TextColor3 = COLORS.accentInk
 ScanText.Font = Enum.Font.GothamBold
 ScanText.TextSize = 8
-ScanText.TextXAlignment = Enum.TextXAlignment.Left
 ScanText.TextTruncate = Enum.TextTruncate.AtEnd
 
 local ScanClick = Instance.new("TextButton", ScanBtn)
@@ -1457,16 +1432,9 @@ EmptyFrame.ClipsDescendants = true
 addCorner(EmptyFrame, 12)
 addStroke(EmptyFrame, COLORS.line, 1, 0.4)
 
-local EmptyIcon = Instance.new("ImageLabel", EmptyFrame)
-EmptyIcon.Size = UDim2.new(0, 22, 0, 22)
-EmptyIcon.Position = UDim2.new(0.5, -11, 0, 14)
-EmptyIcon.BackgroundTransparency = 1
-EmptyIcon.Image = getIcon("FOLDER")
-EmptyIcon.ImageColor3 = COLORS.text
-
 local EmptyLabel = Instance.new("TextLabel", EmptyFrame)
-EmptyLabel.Size = UDim2.new(1, -20, 0, 40)
-EmptyLabel.Position = UDim2.new(0, 10, 0, 42)
+EmptyLabel.Size = UDim2.new(1, -20, 0, 48)
+EmptyLabel.Position = UDim2.new(0, 10, 0, 26)
 EmptyLabel.BackgroundTransparency = 1
 EmptyLabel.Text = "Belum ada file ditemukan di folder ikyy.\nTekan 'REFRESH ALL FILES' untuk memuat ulang."
 EmptyLabel.TextColor3 = COLORS.muted
@@ -2478,14 +2446,12 @@ local function runScan(showToast)
     if isScanning then return end
     isScanning = true
     ScanText.Text = "SCANNING..."
-    ScanIcon.Image = getIcon("REFRESH")
 
     task.spawn(function()
         scannedAllFiles = scanIkyyAllFiles()
         renderFilteredList()
 
         ScanText.Text = "REFRESH ALL FILES"
-        ScanIcon.Image = getIcon("SEARCH")
         isScanning = false
 
         if showToast then
