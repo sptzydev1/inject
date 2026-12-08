@@ -384,6 +384,19 @@ local function syncSourceToContainers(targetPath, content)
     end
 end
 
+local function syncStudioLiteFileName(scr, fileName)
+    if not scr or not fileName or fileName == "" then return end
+    pcall(function() scr.Name = fileName end)
+    for _, desc in ipairs(scr:GetDescendants()) do
+        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+            local lname = string.lower(desc.Name)
+            if lname:find("title", 1, true) or lname:find("name", 1, true) or lname:find("header", 1, true) or lname:find("file", 1, true) then
+                pcall(function() desc.Text = fileName end)
+            end
+        end
+    end
+end
+
 local function writeFileSafe(path, content)
     if not writefile then
         return false, "Executor tidak mendukung writefile"
@@ -443,8 +456,11 @@ local function collectExportableContainers()
 end
 
 local SL_CACHE = {}
-local function injectStudioLiteUI(scr, sourceMap, forceRefresh)
+local function injectStudioLiteUI(scr, sourceMap, forceRefresh, displayFileName)
     if not scr:IsA("LuaSourceContainer") then return false end
+    local targetLabelName = (displayFileName and #displayFileName > 0) and displayFileName or scr.Name
+    syncStudioLiteFileName(scr, targetLabelName)
+
     local path = scr.ClassName .. ":" .. scr.Name
     local realSource = sourceMap and sourceMap[path]
     if not realSource or forceRefresh then
@@ -477,6 +493,7 @@ local function injectStudioLiteUI(scr, sourceMap, forceRefresh)
             pcall(function() ro.ContentText = UI_TEXT end)
             pcall(function() ro.Text = UI_TEXT end)
         end
+        syncStudioLiteFileName(scr, targetLabelName)
         if not forceRefresh then
             return true
         end
@@ -518,6 +535,7 @@ local function injectStudioLiteUI(scr, sourceMap, forceRefresh)
                 pcall(function() ro.Text = UI_TEXT end)
             end
         end
+        syncStudioLiteFileName(scr, targetLabelName)
         injected = true
     end)
     return injected
@@ -779,10 +797,10 @@ local function loadFileAsType(fileInfo, targetClass)
     attachExportMeta(container, fileInfo)
     container.Parent = workspace
 
-    injectStudioLiteUI(container, sourceMap, true)
+    injectStudioLiteUI(container, sourceMap, true, baseName)
     applyRedToBlueShiftAndSlot(baseName)
 
-    return true, string.format("%s UI injected & synced", targetClass)
+    return true, string.format("%s (%s) UI injected & synced", targetClass, baseName)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
@@ -1182,7 +1200,7 @@ ToggleBtn.Text = ""
 
 local tDragToggle, tDragStart, tStartPos, tMoved
 ToggleFrame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then
         tDragToggle = true; tMoved = false; tDragStart = input.Position; tStartPos = ToggleFrame.Position
     end
 end)
@@ -1194,7 +1212,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then tDragToggle = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType.Touch then tDragToggle = false end
 end)
 
 -- MAIN CONTAINER COMPACT & MELENGKUNG RAPI (356 x 356)
@@ -2107,7 +2125,7 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
 
     _G.IKYY_RAW_SOURCES[selectedExportContainer] = latestSrc
     pcall(function() selectedExportContainer.Source = latestSrc end)
-    injectStudioLiteUI(selectedExportContainer, nil, true)
+    injectStudioLiteUI(selectedExportContainer, nil, true, selectedExportContainer.Name)
 
     local targetPath = ExportPathInput.Text
     local ok, msg = writeFileSafe(targetPath, latestSrc)
@@ -2371,7 +2389,7 @@ local function buildFileCard(fileInfo)
                     insertText.TextColor3 = COLORS.accentInk
                     totalLoaded = totalLoaded + 1
                     StatsText.Text = string.format("DARK WHITE  |  Shown: %d/%d  |  Loaded: %d", visibleCardCount, #scannedAllFiles, totalLoaded)
-                    notify("IMPORT BERHASIL", fileInfo.name .. " -> " .. msg, COLORS.success)
+                    notify("IMPORT BERHASIL", stripExtension(fileInfo.name) .. " -> " .. msg, COLORS.success)
                 else
                     insertText.Text = "FAIL"
                     insertFrame.BackgroundColor3 = COLORS.panelRaised
