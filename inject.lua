@@ -109,7 +109,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -64, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v8.4 // CR Map Studio"
+TitleLabel.Text = "SL Bridge v8.5 // CR Map Studio"
 TitleLabel.TextColor3 = Color3.fromRGB(238, 242, 250)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
@@ -722,7 +722,7 @@ end
 bindButton(CopyTabBtn, function() switchTab("Copy") end)
 bindButton(ImportTabBtn, function() switchTab("Import") end)
 
--- ==================== ALL TYPE, ALL PROPERTY & PUBLISH-SAFE ENGINE ====================
+-- ==================== PRECISION SERIALIZER & BUILDER (v8.5) ====================
 local function vec3ToTable(v) return { v.X, v.Y, v.Z } end
 local function tableToVec3(t, fb)
 	if type(t) == "table" and #t >= 3 then
@@ -907,8 +907,6 @@ local function serializeNode(inst, isTopLevel)
 	elseif inst:IsA("Model") then
 		local pp = safeGet(inst, "PrimaryPart")
 		if pp then p.PrimaryPartName = pp.Name end
-		local okPiv, pivCf = pcall(function() return inst:GetPivot() end)
-		if okPiv and pivCf then p.PivotCFrame = cframeToComponents(pivCf) end
 		local msm = safeGet(inst, "ModelStreamingMode")
 		if msm then p.ModelStreamingMode = msm.Name end
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
@@ -1086,6 +1084,7 @@ local function buildMeshPart(node)
 			local sm = Instance.new("SpecialMesh")
 			sm.MeshType = Enum.MeshType.FileMesh
 			sm.MeshId = meshIdStr
+			sm.Scale = Vector3.new(1, 1, 1)
 			if texIdStr ~= "" then sm.TextureId = texIdStr end
 			sm.Parent = mp
 		end
@@ -1130,7 +1129,7 @@ local function applySurface(part, propName, surfaceName)
 	end
 end
 
-local function applyBasePartPrecision(inst, p)
+local function applyBasePartExact(inst, p)
 	if not inst:IsA("BasePart") then return end
 	inst.Anchored = (p.Anchored ~= nil) and (p.Anchored == true) or true
 	inst.CanCollide = (p.CanCollide ~= nil) and (p.CanCollide == true) or false
@@ -1164,7 +1163,7 @@ local function applyBasePartPrecision(inst, p)
 	inst.CFrame = componentsToCFrame(p.CFrame)
 end
 
-local function deserializeNode(node, parentInst, createdRoots, stats, deferredCFrames, deferredModels)
+local function deserializeNode(node, parentInst, createdRoots, stats, deferredModels)
 	if cancelRequested then return nil end
 	if type(node) ~= "table" or type(node.ClassName) ~= "string" then return nil end
 	if BLOCKED_CLASSES[node.ClassName] then return nil end
@@ -1181,11 +1180,10 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 	end
 
 	inst.Name = tostring(node.Name or node.ClassName)
-	-- Pastikan Archivable aktif agar aman saat Save / Publish di Studio Lite
 	safeSet(inst, "Archivable", true)
 
 	if inst:IsA("BasePart") then
-		applyBasePartPrecision(inst, p)
+		applyBasePartExact(inst, p)
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
 		inst.Texture = tostring(p.Texture or "")
 		if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
@@ -1351,7 +1349,7 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 	if type(node.Children) == "table" then
 		for _, childNode in ipairs(node.Children) do
 			if cancelRequested then break end
-			deserializeNode(childNode, inst, nil, stats, deferredCFrames, deferredModels)
+			deserializeNode(childNode, inst, nil, stats, deferredModels)
 		end
 	end
 
@@ -1359,17 +1357,19 @@ local function deserializeNode(node, parentInst, createdRoots, stats, deferredCF
 		table.insert(deferredModels, { model = inst, props = p })
 	end
 
-	if inst:IsA("BasePart") and deferredCFrames then
-		table.insert(deferredCFrames, { part = inst, cf = componentsToCFrame(p.CFrame) })
-	end
-
-	-- Parent dengan pcall agar objek yang punya syarat parent tertentu tetap aman tanpa menghentikan build
 	local okParent = pcall(function()
 		inst.Parent = parentInst or Workspace
 	end)
 	if not okParent then
 		pcall(function() inst:Destroy() end)
 		return nil
+	end
+
+	-- Re-apply CFrame tepat setelah Parent agar tidak bergeser oleh parent/child
+	if inst:IsA("BasePart") and p.CFrame then
+		pcall(function()
+			inst.CFrame = componentsToCFrame(p.CFrame)
+		end)
 	end
 
 	stats.count += 1
@@ -1438,7 +1438,7 @@ local function runCopyMap()
 	for _, b in ipairs(bundles) do countNodes(b.objects) end
 
 	local payload = {
-		version = "8.4-CR",
+		version = "8.5-CR",
 		sourcePlaceId = game.PlaceId,
 		fileName = fileName,
 		totalItems = totalItems,
@@ -1489,7 +1489,6 @@ local function runImportMap()
 	end
 
 	local createdRoots = {}
-	local deferredCFrames = {}
 	local deferredModels = {}
 	local totalHint = tonumber(decoded.totalItems) or 500
 	local stats = { count = 0, sinceYield = 0, totalHint = math.max(totalHint, 1) }
@@ -1508,21 +1507,13 @@ local function runImportMap()
 
 			for _, node in ipairs(grp.objects or {}) do
 				if cancelRequested then break end
-				deserializeNode(node, parentTarget, createdRoots, stats, deferredCFrames, deferredModels)
+				deserializeNode(node, parentTarget, createdRoots, stats, deferredModels)
 			end
 		end
 	elseif type(decoded.objects) == "table" then
 		for _, node in ipairs(decoded.objects) do
 			if cancelRequested then break end
-			deserializeNode(node, Workspace, createdRoots, stats, deferredCFrames, deferredModels)
-		end
-	end
-
-	for _, item in ipairs(deferredCFrames) do
-		if item.part and item.part.Parent then
-			pcall(function()
-				item.part.CFrame = item.cf
-			end)
+			deserializeNode(node, Workspace, createdRoots, stats, deferredModels)
 		end
 	end
 
@@ -1542,11 +1533,6 @@ local function runImportMap()
 			end
 			if pr.ModelStreamingMode and Enum.ModelStreamingMode[pr.ModelStreamingMode] then
 				safeSet(mdl, "ModelStreamingMode", Enum.ModelStreamingMode[pr.ModelStreamingMode])
-			end
-			if pr.PivotCFrame then
-				pcall(function()
-					mdl:PivotTo(componentsToCFrame(pr.PivotCFrame))
-				end)
 			end
 		end
 	end
