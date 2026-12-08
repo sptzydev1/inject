@@ -40,7 +40,64 @@ MainStroke.Color = Color3.fromRGB(62, 70, 88)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Header & Drag (aman untuk MouseButton1)
+-- Tombol Floating Open saat GUI ditutup
+local OpenFloatingBtn = Instance.new("TextButton")
+OpenFloatingBtn.Name = "OpenFloatingBtn"
+OpenFloatingBtn.Size = UDim2.fromOffset(108, 30)
+OpenFloatingBtn.Position = UDim2.new(0, 14, 0.5, -15)
+OpenFloatingBtn.BackgroundColor3 = Color3.fromRGB(34, 42, 58)
+OpenFloatingBtn.Text = "Open SL Bridge"
+OpenFloatingBtn.TextColor3 = Color3.fromRGB(235, 242, 255)
+OpenFloatingBtn.TextSize = 11
+OpenFloatingBtn.Font = Enum.Font.GothamBold
+OpenFloatingBtn.Visible = false
+OpenFloatingBtn.ZIndex = 20
+OpenFloatingBtn.Parent = ScreenGui
+Instance.new("UICorner", OpenFloatingBtn).CornerRadius = UDim.new(0, 7)
+local OpenStroke = Instance.new("UIStroke")
+OpenStroke.Color = Color3.fromRGB(82, 130, 215)
+OpenStroke.Thickness = 1
+OpenStroke.Parent = OpenFloatingBtn
+
+local function setGuiOpen(isOpen)
+	MainFrame.Visible = isOpen
+	OpenFloatingBtn.Visible = not isOpen
+end
+
+local function makeDraggable(dragHandle, targetFrame)
+	local dragging = false
+	local dragInput, dragStart, startPos
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPos = targetFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement then
+			dragInput = input
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == dragInput then
+			local delta = input.Position - dragStart
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Header & Tombol Close / Minimize
 local HeaderBar = Instance.new("Frame")
 HeaderBar.Size = UDim2.new(1, 0, 0, 28)
 HeaderBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
@@ -50,48 +107,40 @@ HeaderBar.Parent = MainFrame
 Instance.new("UICorner", HeaderBar).CornerRadius = UDim.new(0, 8)
 
 local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Size = UDim2.new(1, -20, 1, 0)
+TitleLabel.Size = UDim2.new(1, -64, 1, 0)
 TitleLabel.Position = UDim2.fromOffset(10, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "SL Bridge v8 // CR Map Studio"
+TitleLabel.Text = "SL Bridge v8.2 // CR Map Studio"
 TitleLabel.TextColor3 = Color3.fromRGB(238, 242, 250)
 TitleLabel.TextSize = 12
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 TitleLabel.Parent = HeaderBar
 
-do
-	local dragging = false
-	local dragInput, dragStart, startPos
-	HeaderBar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true
-			dragStart = input.Position
-			startPos = MainFrame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-	HeaderBar.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement then
-			dragInput = input
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
-			local delta = input.Position - dragStart
-			MainFrame.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
+local MinimizeBtn = Instance.new("TextButton")
+MinimizeBtn.Size = UDim2.fromOffset(22, 20)
+MinimizeBtn.Position = UDim2.new(1, -52, 0.5, -10)
+MinimizeBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 74)
+MinimizeBtn.Text = "—"
+MinimizeBtn.TextColor3 = Color3.fromRGB(225, 232, 245)
+MinimizeBtn.TextSize = 11
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.Parent = HeaderBar
+Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 5)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.fromOffset(22, 20)
+CloseBtn.Position = UDim2.new(1, -26, 0.5, -10)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(155, 52, 58)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 10
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Parent = HeaderBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 5)
+
+makeDraggable(HeaderBar, MainFrame)
+makeDraggable(OpenFloatingBtn, OpenFloatingBtn)
 
 local function bindButton(btn, callback)
 	local lastTrigger = 0
@@ -106,6 +155,16 @@ local function bindButton(btn, callback)
 	btn.Activated:Connect(trigger)
 	btn.TouchTap:Connect(trigger)
 end
+
+bindButton(MinimizeBtn, function()
+	setGuiOpen(false)
+end)
+bindButton(CloseBtn, function()
+	setGuiOpen(false)
+end)
+bindButton(OpenFloatingBtn, function()
+	setGuiOpen(true)
+end)
 
 local function getDefaultMapFileName()
 	local placeName = "Place_" .. tostring(game.PlaceId)
@@ -220,7 +279,7 @@ bindButton(RenameBtn, function()
 	FileNameBox.Text = sanitizeMapFileName(FileNameBox.Text, autoMapFile)
 end)
 
--- ==================== TAB 1: COPY MAP (SERVICE + LIHAT) ====================
+-- ==================== TAB 1: COPY MAP ====================
 local CopyPanel = Instance.new("Frame")
 CopyPanel.Size = UDim2.new(1, -20, 0, 126)
 CopyPanel.Position = UDim2.fromOffset(10, 92)
@@ -357,7 +416,7 @@ end
 ServiceScroll.CanvasSize = UDim2.fromOffset(0, #TARGET_SERVICES * 26 + 6)
 showServicePreview(TARGET_SERVICES[1])
 
--- ==================== TAB 2: IMPORT MAP (FILE LIST + FILTER) ====================
+-- ==================== TAB 2: IMPORT MAP ====================
 local ImportPanel = Instance.new("Frame")
 ImportPanel.Size = UDim2.new(1, -20, 0, 126)
 ImportPanel.Position = UDim2.fromOffset(10, 92)
@@ -673,7 +732,7 @@ end
 bindButton(CopyTabBtn, function() switchTab("Copy") end)
 bindButton(ImportTabBtn, function() switchTab("Import") end)
 
--- ==================== SERIALIZER & DESERIALIZER ====================
+-- ==================== SERIALIZER & PRECISION BUILDER ====================
 local function vec3ToTable(v) return { v.X, v.Y, v.Z } end
 local function tableToVec3(t, fb)
 	if type(t) == "table" and #t >= 3 then
@@ -684,16 +743,56 @@ end
 local function cframeToComponents(cf) return { cf:GetComponents() } end
 local function componentsToCFrame(t)
 	if type(t) == "table" and #t >= 12 then
-		return CFrame.new(t[1],t[2],t[3],t[4],t[5],t[6],t[7],t[8],t[9],t[10],t[11],t[12])
+		local ok, cf = pcall(function()
+			return CFrame.new(
+				tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0,
+				tonumber(t[4]) or 1, tonumber(t[5]) or 0, tonumber(t[6]) or 0,
+				tonumber(t[7]) or 0, tonumber(t[8]) or 1, tonumber(t[9]) or 0,
+				tonumber(t[10]) or 0, tonumber(t[11]) or 0, tonumber(t[12]) or 1
+			)
+		end)
+		if ok and cf then return cf end
 	end
 	return CFrame.identity
 end
 local function color3ToTable(c) return { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) } end
 local function tableToColor3(t, fb)
 	if type(t) == "table" and #t >= 3 then
-		return Color3.fromRGB(tonumber(t[1]) or 200, tonumber(t[2]) or 200, tonumber(t[3]) or 200)
+		return Color3.fromRGB(
+			math.clamp(tonumber(t[1]) or 200, 0, 255),
+			math.clamp(tonumber(t[2]) or 200, 0, 255),
+			math.clamp(tonumber(t[3]) or 200, 0, 255)
+		)
 	end
 	return fb or Color3.fromRGB(163, 162, 165)
+end
+
+local function encodeAttributeValue(val)
+	local t = typeof(val)
+	if t == "string" or t == "number" or t == "boolean" then
+		return { kind = t, value = val }
+	elseif t == "Vector3" then
+		return { kind = "Vector3", value = vec3ToTable(val) }
+	elseif t == "Color3" then
+		return { kind = "Color3", value = color3ToTable(val) }
+	elseif t == "UDim2" then
+		return { kind = "UDim2", value = { val.X.Scale, val.X.Offset, val.Y.Scale, val.Y.Offset } }
+	end
+	return nil
+end
+
+local function decodeAttributeValue(entry)
+	if type(entry) ~= "table" then return nil end
+	if entry.kind == "string" or entry.kind == "number" or entry.kind == "boolean" then
+		return entry.value
+	elseif entry.kind == "Vector3" then
+		return tableToVec3(entry.value)
+	elseif entry.kind == "Color3" then
+		return tableToColor3(entry.value)
+	elseif entry.kind == "UDim2" and type(entry.value) == "table" and #entry.value >= 4 then
+		return UDim2.new(entry.value[1], entry.value[2], entry.value[3], entry.value[4])
+	end
+	return nil
 end
 
 local BLOCKED_CLASSES = {
@@ -734,9 +833,16 @@ local function serializeNode(inst, isTopLevel)
 		return nil
 	end
 
+	local attrs = {}
+	for k, v in pairs(inst:GetAttributes()) do
+		local enc = encodeAttributeValue(v)
+		if enc then attrs[k] = enc end
+	end
+
 	local node = {
 		Name = inst.Name,
 		ClassName = inst.ClassName,
+		Attributes = attrs,
 		Props = {},
 		Children = {},
 	}
@@ -747,9 +853,20 @@ local function serializeNode(inst, isTopLevel)
 		p.CFrame = cframeToComponents(inst.CFrame)
 		p.Color = color3ToTable(inst.Color)
 		p.Transparency = inst.Transparency
+		p.Reflectance = inst.Reflectance
 		p.Material = inst.Material.Name
+		p.MaterialVariant = inst.MaterialVariant
 		p.Anchored = inst.Anchored
 		p.CanCollide = inst.CanCollide
+		p.CanTouch = inst.CanTouch
+		p.CanQuery = inst.CanQuery
+		p.CastShadow = inst.CastShadow
+		p.TopSurface = inst.TopSurface.Name
+		p.BottomSurface = inst.BottomSurface.Name
+		p.FrontSurface = inst.FrontSurface.Name
+		p.BackSurface = inst.BackSurface.Name
+		p.LeftSurface = inst.LeftSurface.Name
+		p.RightSurface = inst.RightSurface.Name
 		if inst:IsA("Part") then
 			p.Shape = inst.Shape.Name
 		elseif inst:IsA("MeshPart") then
@@ -761,11 +878,38 @@ local function serializeNode(inst, isTopLevel)
 		p.Face = inst.Face.Name
 		p.Color3 = color3ToTable(inst.Color3)
 		p.Transparency = inst.Transparency
+		p.ZIndex = inst.ZIndex
+		if inst:IsA("Texture") then
+			p.StudsPerTileU = inst.StudsPerTileU
+			p.StudsPerTileV = inst.StudsPerTileV
+			p.OffsetStudsU = inst.OffsetStudsU
+			p.OffsetStudsV = inst.OffsetStudsV
+		end
 	elseif inst:IsA("SpecialMesh") then
 		p.MeshType = inst.MeshType.Name
 		p.MeshId = tostring(inst.MeshId)
 		p.TextureId = tostring(inst.TextureId)
 		p.Scale = vec3ToTable(inst.Scale)
+		p.Offset = vec3ToTable(inst.Offset)
+		p.VertexColor = vec3ToTable(inst.VertexColor)
+	elseif inst:IsA("Attachment") then
+		p.CFrame = cframeToComponents(inst.CFrame)
+		p.Visible = inst.Visible
+	elseif inst:IsA("Light") then
+		p.Color = color3ToTable(inst.Color)
+		p.Brightness = inst.Brightness
+		p.Range = inst.Range
+		p.Shadows = inst.Shadows
+		p.Enabled = inst.Enabled
+		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+			p.Angle = inst.Angle
+			p.Face = inst.Face.Name
+		end
+	elseif inst:IsA("Sound") then
+		p.SoundId = tostring(inst.SoundId)
+		p.Volume = inst.Volume
+		p.PlaybackSpeed = inst.PlaybackSpeed
+		p.Looped = inst.Looped
 	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
 		p.Text = inst.Text
 		p.TextColor3 = color3ToTable(inst.TextColor3)
@@ -852,7 +996,46 @@ local function buildMeshPart(node)
 	return fb
 end
 
-local function deserializeNode(node, parentInst, createdRoots, stats)
+local function applySurface(part, propName, surfaceName)
+	if surfaceName and Enum.SurfaceType[surfaceName] then
+		pcall(function()
+			part[propName] = Enum.SurfaceType[surfaceName]
+		end)
+	end
+end
+
+local function applyBasePartPrecision(inst, p)
+	if not inst:IsA("BasePart") then return end
+	-- Urutan presisi: Anchored & CanCollide dulu sebelum CFrame/Size agar tidak bergeser saat Parent di-set
+	inst.Anchored = (p.Anchored ~= nil) and (p.Anchored == true) or true
+	inst.CanCollide = (p.CanCollide ~= nil) and (p.CanCollide == true) or false
+	inst.CanTouch = (p.CanTouch ~= nil) and (p.CanTouch == true) or true
+	inst.CanQuery = (p.CanQuery ~= nil) and (p.CanQuery == true) or true
+	inst.CastShadow = (p.CastShadow ~= nil) and (p.CastShadow == true) or true
+
+	if inst:IsA("Part") and p.Shape and Enum.PartType[p.Shape] then
+		inst.Shape = Enum.PartType[p.Shape]
+	end
+	inst.Size = tableToVec3(p.Size, Vector3.new(4, 1, 2))
+	inst.Color = tableToColor3(p.Color)
+	inst.Transparency = tonumber(p.Transparency) or 0
+	inst.Reflectance = tonumber(p.Reflectance) or 0
+	if p.Material and Enum.Material[p.Material] then
+		inst.Material = Enum.Material[p.Material]
+	end
+	if type(p.MaterialVariant) == "string" and p.MaterialVariant ~= "" then
+		pcall(function() inst.MaterialVariant = p.MaterialVariant end)
+	end
+	applySurface(inst, "TopSurface", p.TopSurface)
+	applySurface(inst, "BottomSurface", p.BottomSurface)
+	applySurface(inst, "FrontSurface", p.FrontSurface)
+	applySurface(inst, "BackSurface", p.BackSurface)
+	applySurface(inst, "LeftSurface", p.LeftSurface)
+	applySurface(inst, "RightSurface", p.RightSurface)
+	inst.CFrame = componentsToCFrame(p.CFrame)
+end
+
+local function deserializeNode(node, parentInst, createdRoots, stats, deferredCFrames)
 	if cancelRequested then return nil end
 	if type(node) ~= "table" or type(node.ClassName) ~= "string" then return nil end
 	if BLOCKED_CLASSES[node.ClassName] then return nil end
@@ -871,28 +1054,44 @@ local function deserializeNode(node, parentInst, createdRoots, stats)
 	inst.Name = tostring(node.Name or node.ClassName)
 
 	if inst:IsA("BasePart") then
-		if inst:IsA("Part") and p.Shape and Enum.PartType[p.Shape] then
-			inst.Shape = Enum.PartType[p.Shape]
-		end
-		inst.Size = tableToVec3(p.Size, Vector3.new(4, 1, 2))
-		inst.CFrame = componentsToCFrame(p.CFrame)
-		inst.Color = tableToColor3(p.Color)
-		inst.Transparency = tonumber(p.Transparency) or 0
-		if p.Material and Enum.Material[p.Material] then
-			inst.Material = Enum.Material[p.Material]
-		end
-		inst.Anchored = p.Anchored ~= nil and p.Anchored or true
-		inst.CanCollide = p.CanCollide ~= nil and p.CanCollide or false
+		applyBasePartPrecision(inst, p)
 	elseif inst:IsA("Decal") or inst:IsA("Texture") then
 		inst.Texture = tostring(p.Texture or "")
 		if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
 		inst.Color3 = tableToColor3(p.Color3, Color3.fromRGB(255, 255, 255))
 		inst.Transparency = tonumber(p.Transparency) or 0
+		inst.ZIndex = tonumber(p.ZIndex) or 1
+		if inst:IsA("Texture") then
+			inst.StudsPerTileU = tonumber(p.StudsPerTileU) or 2
+			inst.StudsPerTileV = tonumber(p.StudsPerTileV) or 2
+			inst.OffsetStudsU = tonumber(p.OffsetStudsU) or 0
+			inst.OffsetStudsV = tonumber(p.OffsetStudsV) or 0
+		end
 	elseif inst:IsA("SpecialMesh") then
 		if p.MeshType and Enum.MeshType[p.MeshType] then inst.MeshType = Enum.MeshType[p.MeshType] end
 		inst.MeshId = tostring(p.MeshId or "")
 		inst.TextureId = tostring(p.TextureId or "")
 		inst.Scale = tableToVec3(p.Scale, Vector3.new(1, 1, 1))
+		inst.Offset = tableToVec3(p.Offset, Vector3.new(0, 0, 0))
+		inst.VertexColor = tableToVec3(p.VertexColor, Vector3.new(1, 1, 1))
+	elseif inst:IsA("Attachment") then
+		inst.CFrame = componentsToCFrame(p.CFrame)
+		inst.Visible = p.Visible == true
+	elseif inst:IsA("Light") then
+		inst.Color = tableToColor3(p.Color, Color3.fromRGB(255, 255, 255))
+		inst.Brightness = tonumber(p.Brightness) or 1
+		inst.Range = tonumber(p.Range) or 8
+		inst.Shadows = p.Shadows == true
+		inst.Enabled = p.Enabled ~= false
+		if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+			inst.Angle = tonumber(p.Angle) or 90
+			if p.Face and Enum.NormalId[p.Face] then inst.Face = Enum.NormalId[p.Face] end
+		end
+	elseif inst:IsA("Sound") then
+		inst.SoundId = tostring(p.SoundId or "")
+		inst.Volume = tonumber(p.Volume) or 0.5
+		inst.PlaybackSpeed = tonumber(p.PlaybackSpeed) or 1
+		inst.Looped = p.Looped == true
 	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
 		inst.Text = tostring(p.Text or "")
 		inst.TextColor3 = tableToColor3(p.TextColor3, Color3.fromRGB(255, 255, 255))
@@ -906,21 +1105,39 @@ local function deserializeNode(node, parentInst, createdRoots, stats)
 		inst.BackgroundTransparency = tonumber(p.BackgroundTransparency) or 0
 	end
 
-	if inst:IsA("BasePart") or inst:IsA("Model") or inst:IsA("Folder") then
-		inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
-		inst:SetAttribute("SL_CanCollide", inst:IsA("BasePart") and inst.CanCollide or true)
+	if type(node.Attributes) == "table" then
+		for attrName, encEntry in pairs(node.Attributes) do
+			local decVal = decodeAttributeValue(encEntry)
+			if decVal ~= nil then
+				inst:SetAttribute(attrName, decVal)
+			end
+		end
 	end
 
+	if inst:IsA("BasePart") or inst:IsA("Model") or inst:IsA("Folder") then
+		if inst:GetAttribute("SL_Anchored") == nil then
+			inst:SetAttribute("SL_Anchored", inst:IsA("BasePart") and inst.Anchored or true)
+		end
+		if inst:GetAttribute("SL_CanCollide") == nil then
+			inst:SetAttribute("SL_CanCollide", inst:IsA("BasePart") and inst.CanCollide or true)
+		end
+	end
+
+	-- Bangun anak terlebih dahulu agar struktur hierarchy utuh sebelum Parent final
 	if type(node.Children) == "table" then
 		for _, childNode in ipairs(node.Children) do
 			if cancelRequested then break end
-			deserializeNode(childNode, inst, nil, stats)
+			deserializeNode(childNode, inst, nil, stats, deferredCFrames)
 		end
 	end
 
 	if inst:IsA("Model") and not inst.PrimaryPart then
 		local firstPart = inst:FindFirstChildWhichIsA("BasePart", true)
 		if firstPart then inst.PrimaryPart = firstPart end
+	end
+
+	if inst:IsA("BasePart") and deferredCFrames then
+		table.insert(deferredCFrames, { part = inst, cf = componentsToCFrame(p.CFrame) })
 	end
 
 	inst.Parent = parentInst or Workspace
@@ -990,7 +1207,7 @@ local function runCopyMap()
 	for _, b in ipairs(bundles) do countNodes(b.objects) end
 
 	local payload = {
-		version = "8.1-CR",
+		version = "8.2-CR",
 		sourcePlaceId = game.PlaceId,
 		fileName = fileName,
 		totalItems = totalItems,
@@ -1041,6 +1258,7 @@ local function runImportMap()
 	end
 
 	local createdRoots = {}
+	local deferredCFrames = {}
 	local totalHint = tonumber(decoded.totalItems) or 500
 	local stats = { count = 0, sinceYield = 0, totalHint = math.max(totalHint, 1) }
 
@@ -1058,13 +1276,20 @@ local function runImportMap()
 
 			for _, node in ipairs(grp.objects or {}) do
 				if cancelRequested then break end
-				deserializeNode(node, parentTarget, createdRoots, stats)
+				deserializeNode(node, parentTarget, createdRoots, stats, deferredCFrames)
 			end
 		end
 	elseif type(decoded.objects) == "table" then
 		for _, node in ipairs(decoded.objects) do
 			if cancelRequested then break end
-			deserializeNode(node, Workspace, createdRoots, stats)
+			deserializeNode(node, Workspace, createdRoots, stats, deferredCFrames)
+		end
+	end
+
+	-- Pass ke-2 CFrame setelah seluruh child & hierarchy terbentuk agar tidak ada pergeseran posisi/model
+	for _, item in ipairs(deferredCFrames) do
+		if item.part and item.part.Parent then
+			item.part.CFrame = item.cf
 		end
 	end
 
