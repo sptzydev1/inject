@@ -1,8 +1,8 @@
 --[[
-    IKYY FISHING ENGINE (STANDALONE + FAST SAFE / ANTI-SPAM GUARD + REMOTE SCANNER)
-    - Tanpa hook (lebih stabil & tidak menambah jejak hook di klien)
-    - Preset lebih cepat dengan rate-limit, jitter & adaptive backoff tetap aktif
-    - Scan otomatis RemoteEvent/RemoteFunction jika nama remote bawaan tidak ditemukan
+    IKYY FISHING ENGINE (FISHING SYSTEM FLOW + FAST SPEED + ANTI VISUAL + SPAM TOGGLE)
+    - Tanpa hook & tanpa remote scanner
+    - Mengikuti alur FishingConfig, PowerBarSystem, MinigameSystem & Cutscene/Visual sebelumnya
+    - Mendukung Fast Speed + Safe Mode (Anti-Spam / Rate Limit / Backoff) + Spam ON/OFF
 ]]
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -16,26 +16,46 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 local CoreDest = pcall(function() return CoreGui.Name end) and CoreGui or LocalPlayer:WaitForChild("PlayerGui")
 
+local FishingSystemFolder = ReplicatedStorage:FindFirstChild("FishingSystem")
+local FishingConfigMod = nil
+if FishingSystemFolder and FishingSystemFolder:FindFirstChild("FishingConfig") then
+    local okCfg, cfgData = pcall(require, FishingSystemFolder:FindFirstChild("FishingConfig"))
+    if okCfg and type(cfgData) == "table" then
+        FishingConfigMod = cfgData
+    end
+end
+
 -- ═══════════════════════════════════════════════════════════════════════
--- KONFIGURASI FISHING ENGINE (FAST SAFE / ANTI-SPAM)
+-- KONFIGURASI FISHING ENGINE
 -- ═══════════════════════════════════════════════════════════════════════
 local FishConfig = {
     Enabled = false,
-    SafeMode = true,           -- Jeda acak kecil + rate-limit + backoff saat gagal/timeout
-    SafeJitter = 0.03,         -- Variasi jeda acak halus (detik) agar pola tidak kaku
-    MinCycleInterval = 0.14,   -- Jeda minimum antar siklus (lebih cepat namun tetap terjaga)
-    MaxRemoteCallsPerSec = 22, -- Batas panggilan remote per detik
-    BackoffStep = 0.15,        -- Penambahan jeda saat gagal/timeout beruntun
-    MaxBackoff = 1.2,          -- Batas maksimum backoff (detik)
-    SkipRodCheck = false,      -- Ubah ke true jika game tidak memakai Tool rod standar
+    SpamEnabled = false,
+    SpamBurstPerTick = 4,
+
+    FastSpeedMode = false,
+    FastMinCycleInterval = 0.025,
+    FastMaxRemoteCallsPerSec = 50,
+    FastCycleTimeout = 2.2,
+
+    SafeMode = true,
+    SafeJitter = 0.03,
+    MinCycleInterval = 0.14,
+    MaxRemoteCallsPerSec = 22,
+    BackoffStep = 0.15,
+    MaxBackoff = 1.2,
+
+    SkipRodCheck = false,
     NoVisualFishing = true,
     HideFishingGui = true,
+
     CastDelay = 0.08,
     ReelInterval = 0.04,
     CycleDelay = 0.08,
     Power = 0.85,
     AutoEquipRod = true,
     AutoSellWhenFull = true,
+
     PerfWindowSeconds = 1.0,
     PerfLogInterval = 2.0,
     VerboseLog = false
@@ -43,9 +63,9 @@ local FishConfig = {
 
 local FishState = {
     MinigameActive = false,
-    LastGUID = nil,
     IsFishing = false,
     CaughtSignal = 0,
+    SpamSent = 0,
     CyclesAttempted = 0,
     CyclesCompleted = 0,
     CyclesPerSecond = 0,
@@ -62,6 +82,7 @@ local remoteCallTimestamps: { number } = {}
 local fishLastPerfClock = os.clock()
 local fishSmoothedCycleSec = 0
 local hiddenFishVisuals: { [Instance]: { Parent: Instance?, Enabled: boolean?, Transparency: number? } } = {}
+local visualWatcherConnections: { RBXScriptConnection } = {}
 
 local function fishLog(...)
     if FishConfig.VerboseLog then
@@ -69,15 +90,22 @@ local function fishLog(...)
     end
 end
 
+local function isFastActive(): boolean
+    return FishConfig.FastSpeedMode == true
+end
+
 local function safeWait(baseDelay: number, useJitter: boolean?)
     local d = math.max(tonumber(baseDelay) or 0, 0)
-    if useJitter and FishConfig.SafeMode then
+    if isFastActive() then
+        d = math.min(d, 0.02)
+    elseif useJitter and FishConfig.SafeMode then
         local jitter = math.max(tonumber(FishConfig.SafeJitter) or 0, 0)
         if jitter > 0 then
             d += math.random() * jitter
         end
     end
-    if d > 0 then
+
+    if d > 0.004 then
         task.wait(d)
     else
         RunService.Heartbeat:Wait()
@@ -85,9 +113,12 @@ local function safeWait(baseDelay: number, useJitter: boolean?)
 end
 
 local function waitRemoteSlot()
-    if not FishConfig.SafeMode then return end
-    local maxCps = math.max(tonumber(FishConfig.MaxRemoteCallsPerSec) or 22, 1)
-    while FishConfig.Enabled do
+    if not FishConfig.SafeMode and not isFastActive() then return end
+    local maxCps = isFastActive()
+        and math.max(tonumber(FishConfig.FastMaxRemoteCallsPerSec) or 50, 1)
+        or math.max(tonumber(FishConfig.MaxRemoteCallsPerSec) or 22, 1)
+
+    while FishConfig.Enabled or FishConfig.SpamEnabled do
         local now = os.clock()
         local cutoff = now - 1.0
         while #remoteCallTimestamps > 0 and remoteCallTimestamps[1] < cutoff do
@@ -97,8 +128,8 @@ local function waitRemoteSlot()
             table.insert(remoteCallTimestamps, now)
             return
         end
-        local waitNeeded = math.max((remoteCallTimestamps[1] + 1.0) - now, 0.01)
-        task.wait(math.min(waitNeeded, 0.1))
+        local waitNeeded = math.max((remoteCallTimestamps[1] + 1.0) - now, 0.004)
+        task.wait(math.min(waitNeeded, 0.04))
     end
 end
 
@@ -122,6 +153,9 @@ local function recordCycleOutcome(success: boolean)
         FishState.ConsecutiveFailures += 1
         if FishConfig.SafeMode then
             local step = math.max(tonumber(FishConfig.BackoffStep) or 0.15, 0)
+            if isFastActive() then
+                step *= 0.35
+            end
             local cap = math.max(tonumber(FishConfig.MaxBackoff) or 1.2, step)
             FishState.CurrentBackoff = math.min(FishState.ConsecutiveFailures * step, cap)
         else
@@ -131,15 +165,111 @@ local function recordCycleOutcome(success: boolean)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- NO VISUAL FISHING
+-- REFERENSI REMOTE LANGSUNG DARI FISHING SYSTEM (TANPA SCANNER)
 -- ═══════════════════════════════════════════════════════════════════════
+local function findDirectRemote(name: string, className: string)
+    if not FishingSystemFolder then return nil end
+    local found = FishingSystemFolder:FindFirstChild(name, true)
+    if found and found:IsA(className) then
+        return found
+    end
+    return nil
+end
+
+local FishRemotes = {
+    Charge = findDirectRemote("ChargeFishingRod", "RemoteFunction") or findDirectRemote("ChargeRod", "RemoteFunction"),
+    Cast = findDirectRemote("RequestFishingMinigameStarted", "RemoteFunction") or findDirectRemote("CastRod", "RemoteFunction"),
+    Complete = findDirectRemote("CatchFishCompleted", "RemoteEvent") or findDirectRemote("FishingCompleted", "RemoteEvent"),
+    Caught = findDirectRemote("FishCaught", "RemoteEvent"),
+    Changed = findDirectRemote("FishingMinigameChanged", "RemoteEvent"),
+    Stopped = findDirectRemote("FishingStopped", "RemoteEvent"),
+    SellAll = findDirectRemote("SellAllItems", "RemoteFunction") or findDirectRemote("SellAll", "RemoteFunction")
+}
+
+if FishRemotes.Changed then
+    FishRemotes.Changed.OnClientEvent:Connect(function(status)
+        FishState.MinigameActive = (status ~= "Stop")
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+        fishLog("MinigameChanged:", status)
+    end)
+end
+
+if FishRemotes.Stopped then
+    FishRemotes.Stopped.OnClientEvent:Connect(function()
+        FishState.MinigameActive = false
+        FishState.IsFishing = false
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+    end)
+end
+
+if FishRemotes.Caught then
+    FishRemotes.Caught.OnClientEvent:Connect(function()
+        FishState.CaughtSignal += 1
+        FishState.MinigameActive = false
+        FishState.IsFishing = false
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- ANTI VISUAL (CELESTIAL / FROST / FISHING GUI & PROPS)
+-- ═══════════════════════════════════════════════════════════════════════
+local SYSTEM_VISUAL_NAMES = {
+    CelestialCatchCutsceneGui = true,
+    RareFishEffectGui = true,
+    FishingGui = true,
+    CelestialWaterFx = true,
+    CelestialPillar = true,
+    CelestialPillarHalo = true,
+    CelestialCatchCutsceneModel = true,
+    KepalaAura = true,
+    BurungAura = true,
+    Kristal = true,
+    BatuObsidian = true,
+    BasicHook = true,
+    Bobber = true
+}
+
+local function isTargetFishingVisual(inst: Instance): boolean
+    if not inst or inst.Name == "IkyyFishingEngineUI" then
+        return false
+    end
+    if SYSTEM_VISUAL_NAMES[inst.Name] then
+        return true
+    end
+    local n = string.lower(inst.Name)
+    return string.find(n, "bobber", 1, true) ~= nil
+        or string.find(n, "hook", 1, true) ~= nil
+        or string.find(n, "celestial", 1, true) ~= nil
+        or string.find(n, "frost", 1, true) ~= nil
+        or string.find(n, "aura", 1, true) ~= nil
+        or string.find(n, "fishing", 1, true) ~= nil
+end
+
 local function fishRememberAndHide(inst: Instance)
     if not inst or not inst.Parent or hiddenFishVisuals[inst] then
         return
     end
+    if inst.Name == "IkyyFishingEngineUI" then
+        return
+    end
 
     local rec = { Parent = inst.Parent }
-    if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") or inst:IsA("Highlight") or inst:IsA("ScreenGui") then
+    if inst:IsA("ParticleEmitter")
+        or inst:IsA("Trail")
+        or inst:IsA("Beam")
+        or inst:IsA("Fire")
+        or inst:IsA("Smoke")
+        or inst:IsA("Sparkles")
+        or inst:IsA("Highlight")
+        or inst:IsA("ScreenGui")
+        or inst:IsA("BillboardGui") then
         rec.Enabled = inst.Enabled
         inst.Enabled = false
     elseif inst:IsA("BasePart") or inst:IsA("Decal") then
@@ -147,17 +277,10 @@ local function fishRememberAndHide(inst: Instance)
         inst.Transparency = 1
     end
 
-    local n = string.lower(inst.Name)
-    local isFishingProp = string.find(n, "bobber")
-        or string.find(n, "float")
-        or string.find(n, "line")
-        or string.find(n, "hook")
-        or string.find(n, "caughtfish")
-        or string.find(n, "fishingvisual")
-        or inst:GetAttribute("FishingVisual") == true
-
-    if isFishingProp and not inst:IsA("ScreenGui") then
-        inst.Parent = nil
+    if not inst:IsA("ScreenGui") and isTargetFishingVisual(inst) then
+        pcall(function()
+            inst.Parent = nil
+        end)
     end
 
     hiddenFishVisuals[inst] = rec
@@ -166,13 +289,23 @@ end
 local function fishRestoreVisuals()
     for inst, rec in pairs(hiddenFishVisuals) do
         pcall(function()
-            if rec.Enabled ~= nil and (inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") or inst:IsA("Highlight") or inst:IsA("ScreenGui")) then
+            if rec.Enabled ~= nil and (
+                inst:IsA("ParticleEmitter")
+                or inst:IsA("Trail")
+                or inst:IsA("Beam")
+                or inst:IsA("Fire")
+                or inst:IsA("Smoke")
+                or inst:IsA("Sparkles")
+                or inst:IsA("Highlight")
+                or inst:IsA("ScreenGui")
+                or inst:IsA("BillboardGui")
+            ) then
                 inst.Enabled = rec.Enabled
             end
             if rec.Transparency ~= nil and (inst:IsA("BasePart") or inst:IsA("Decal")) then
                 inst.Transparency = rec.Transparency
             end
-            if rec.Parent and inst.Parent == nil then
+            if rec.Parent and rec.Parent.Parent and inst.Parent == nil then
                 inst.Parent = rec.Parent
             end
         end)
@@ -180,37 +313,70 @@ local function fishRestoreVisuals()
     end
 end
 
-local function fishSuppressVisuals()
+local function clearVisualWatchers()
+    for _, conn in ipairs(visualWatcherConnections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    table.clear(visualWatcherConnections)
+end
+
+local function ensureVisualWatchers()
+    if #visualWatcherConnections > 0 then return end
+
+    table.insert(visualWatcherConnections, workspace.DescendantAdded:Connect(function(desc)
+        if not FishConfig.NoVisualFishing then return end
+        if isTargetFishingVisual(desc)
+            or desc:IsA("ParticleEmitter")
+            or desc:IsA("Trail")
+            or desc:IsA("Beam")
+            or desc:IsA("Highlight") then
+            pcall(fishRememberAndHide, desc)
+        end
+    end))
+
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        table.insert(visualWatcherConnections, pg.ChildAdded:Connect(function(child)
+            if FishConfig.NoVisualFishing and FishConfig.HideFishingGui and child:IsA("ScreenGui") then
+                if isTargetFishingVisual(child) then
+                    pcall(fishRememberAndHide, child)
+                end
+            end
+        end))
+    end
+end
+
+function fishSuppressVisuals()
     if not FishConfig.NoVisualFishing then
+        clearVisualWatchers()
         fishRestoreVisuals()
         return
     end
 
-    local cam = workspace.CurrentCamera
-    if cam then
-        local schoolRoot = cam:FindFirstChild("ClientRuntimeSchools")
-        if schoolRoot then
-            for _, child in ipairs(schoolRoot:GetChildren()) do
-                pcall(function() child:Destroy() end)
-            end
-        end
-    end
+    ensureVisualWatchers()
 
     local char = LocalPlayer.Character
     if char then
         for _, desc in ipairs(char:GetDescendants()) do
-            local n = string.lower(desc.Name)
-            if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or string.find(n, "bobber") or string.find(n, "line") then
+            if desc:IsA("ParticleEmitter")
+                or desc:IsA("Trail")
+                or desc:IsA("Beam")
+                or desc:IsA("Highlight")
+                or isTargetFishingVisual(desc) then
                 pcall(fishRememberAndHide, desc)
             end
         end
     end
 
     for _, obj in ipairs(workspace:GetChildren()) do
-        local n = string.lower(obj.Name)
-        if string.find(n, "bobber") or string.find(n, "fishing") or string.find(n, "caught") then
+        if isTargetFishingVisual(obj) then
             for _, desc in ipairs(obj:GetDescendants()) do
-                if desc:IsA("BasePart") or desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Highlight") then
+                if desc:IsA("BasePart")
+                    or desc:IsA("ParticleEmitter")
+                    or desc:IsA("Trail")
+                    or desc:IsA("Beam")
+                    or desc:IsA("Highlight")
+                    or desc:IsA("BillboardGui") then
                     pcall(fishRememberAndHide, desc)
                 end
             end
@@ -220,23 +386,18 @@ local function fishSuppressVisuals()
         end
     end
 
-    if FishConfig.HideFishingGui then
-        local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        if pg then
-            for _, gui in ipairs(pg:GetChildren()) do
-                if gui:IsA("ScreenGui") and gui.Name ~= "IkyyFishingEngineUI" and gui.Enabled then
-                    local gn = string.lower(gui.Name)
-                    if string.find(gn, "fish") or string.find(gn, "minigame") or string.find(gn, "reel") then
-                        pcall(fishRememberAndHide, gui)
-                    end
-                end
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if FishConfig.HideFishingGui and pg then
+        for _, gui in ipairs(pg:GetChildren()) do
+            if gui:IsA("ScreenGui") and gui.Name ~= "IkyyFishingEngineUI" and gui.Enabled and isTargetFishingVisual(gui) then
+                pcall(fishRememberAndHide, gui)
             end
         end
     end
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- TELEMETRI CPS & REMOTE SCANNER + FALLBACK
+-- TELEMETRI CPS & ALUR FISHING SYSTEM (CHARGE -> CAST -> REEL/COMPLETE)
 -- ═══════════════════════════════════════════════════════════════════════
 local function fishUpdateMetrics(completedNow: boolean, durationSec: number)
     local now = os.clock()
@@ -268,269 +429,35 @@ local function fishUpdateMetrics(completedNow: boolean, durationSec: number)
             and (FishState.CyclesCompleted / FishState.CyclesAttempted) * 100
             or 0
         print(string.format(
-            "[IkyyFish-Perf] CPS: %.1f | Avg: %.2f ms | Done: %d/%d (%.1f%%) | Caught: %d | Backoff: %.2fs | Status: %s",
+            "[IkyyFish-Perf] Mode=%s | Spam=%s | CPS: %.1f | Avg: %.2f ms | Done: %d/%d (%.1f%%) | Caught: %d | SpamSent: %d | Status: %s",
+            isFastActive() and "FAST" or "SAFE",
+            FishConfig.SpamEnabled and "ON" or "OFF",
             FishState.CyclesPerSecond,
             FishState.AvgCycleMs,
             FishState.CyclesCompleted,
             FishState.CyclesAttempted,
             rate,
             FishState.CaughtSignal,
-            FishState.CurrentBackoff,
+            FishState.SpamSent,
             FishState.LastStatus
         ))
     end
 end
 
-local cachedNetModule = nil
-local netChecked = false
-
-local function getNetModule()
-    if netChecked then
-        return cachedNetModule
-    end
-    netChecked = true
-
-    local packages = ReplicatedStorage:FindFirstChild("Packages")
-    if not packages then
-        return nil
-    end
-
-    local netObj = packages:FindFirstChild("Net")
-    if not netObj or not netObj:IsA("ModuleScript") then
-        return nil
-    end
-
-    local ok, mod = pcall(require, netObj)
-    if ok and mod then
-        cachedNetModule = mod
-    end
-    return cachedNetModule
-end
-
-local function collectAllRemotes()
-    local events: { RemoteEvent } = {}
-    local functions: { RemoteFunction } = {}
-    local seen: { [Instance]: boolean } = {}
-
-    local roots = {
-        ReplicatedStorage,
-        LocalPlayer:FindFirstChildOfClass("PlayerGui"),
-        LocalPlayer.Character
-    }
-
-    for _, root in ipairs(roots) do
-        if root then
-            for _, obj in ipairs(root:GetDescendants()) do
-                if not seen[obj] then
-                    if obj:IsA("RemoteEvent") then
-                        seen[obj] = true
-                        table.insert(events, obj)
-                    elseif obj:IsA("RemoteFunction") then
-                        seen[obj] = true
-                        table.insert(functions, obj)
-                    end
-                end
-            end
-        end
-    end
-
-    return events, functions
-end
-
-local allEvents, allFunctions = collectAllRemotes()
-
-local function scoreRemoteName(rem: Instance, keywords: { [string]: number }): number
-    local lowerName = string.lower(rem.Name)
-    local fullPath = string.lower(rem:GetFullName())
-    local score = 0
-
-    for kw, weight in pairs(keywords) do
-        if string.find(lowerName, kw, 1, true) then
-            score += weight * 2
-        elseif string.find(fullPath, kw, 1, true) then
-            score += weight
-        end
-    end
-
-    if string.find(lowerName, "chat", 1, true)
-        or string.find(lowerName, "music", 1, true)
-        or string.find(lowerName, "setting", 1, true)
-        or string.find(lowerName, "effect", 1, true) then
-        score -= 5
-    end
-
-    return score
-end
-
-local function findBestRemote(exactNames: { string }, isFunction: boolean, keywords: { [string]: number })
-    local NetMod = getNetModule()
-
-    for _, exactName in ipairs(exactNames) do
-        if NetMod then
-            local okCall, rem = pcall(function()
-                if isFunction then
-                    return NetMod:RemoteFunction(exactName)
-                end
-                return NetMod:RemoteEvent(exactName)
-            end)
-            if okCall and rem then
-                return rem, "NetExact:" .. exactName
-            end
-        end
-
-        local pool = isFunction and allFunctions or allEvents
-        for _, rem in ipairs(pool) do
-            if rem.Name == exactName then
-                return rem, "Exact:" .. rem:GetFullName()
-            end
-        end
-    end
-
-    local pool = isFunction and allFunctions or allEvents
-    local bestRem = nil
-    local bestScore = 0
-
-    for _, rem in ipairs(pool) do
-        local s = scoreRemoteName(rem, keywords)
-        if s > bestScore then
-            bestScore = s
-            bestRem = rem
-        end
-    end
-
-    if bestRem and bestScore > 0 then
-        return bestRem, string.format("Scan(%d):%s", bestScore, bestRem.Name)
-    end
-
-    return nil, "NotFound"
-end
-
-local ChargeRem, ChargeSrc = findBestRemote(
-    { "ChargeFishingRod", "ChargeRod" },
-    true,
-    { charge = 4, power = 3, rod = 2, fish = 1 }
-)
-
-local CastRem, CastSrc = findBestRemote(
-    { "RequestFishingMinigameStarted", "CastRod", "CastLine", "StartFishing" },
-    true,
-    { cast = 5, start = 3, minigame = 3, fish = 2, rod = 1 }
-)
-
-local CompleteRem, CompleteSrc = findBestRemote(
-    { "CatchFishCompleted", "FishingCompleted", "ReelComplete", "CompleteFishing" },
-    false,
-    { complete = 5, catch = 4, reel = 4, finish = 3, fish = 2 }
-)
-
-local CaughtRem, CaughtSrc = findBestRemote(
-    { "FishCaught", "CaughtFish", "OnFishCaught" },
-    false,
-    { caught = 5, catch = 3, fish = 2, reward = 1 }
-)
-
-local ChangedRem, ChangedSrc = findBestRemote(
-    { "FishingMinigameChanged", "MinigameChanged" },
-    false,
-    { minigame = 4, fish = 2, state = 1 }
-)
-
-local StoppedRem, StoppedSrc = findBestRemote(
-    { "FishingStopped", "StopFishing" },
-    false,
-    { stop = 4, fish = 2 }
-)
-
-local SellAllRem, SellAllSrc = findBestRemote(
-    { "SellAllItems", "SellAll", "SellInventory" },
-    true,
-    { sellall = 6, sell = 4, inventory = 2 }
-)
-
-local FishRemotes = {
-    Changed = ChangedRem,
-    Stopped = StoppedRem,
-    Caught = CaughtRem,
-    Complete = CompleteRem,
-    Charge = ChargeRem,
-    Cast = CastRem,
-    SellAll = SellAllRem
-}
-
-print(string.format(
-    "[IkyyFish-Scan] Cast=%s | Complete=%s | Caught=%s | Sell=%s",
-    CastSrc, CompleteSrc, CaughtSrc, SellAllSrc
-))
-
-if FishRemotes.Changed then
-    FishRemotes.Changed.OnClientEvent:Connect(function(status, payload)
-        if status == "Stop" then
-            FishState.MinigameActive = false
-            FishState.LastGUID = nil
-        else
-            FishState.MinigameActive = true
-            if typeof(payload) == "table" and payload.UUID then
-                FishState.LastGUID = payload.UUID
-            end
-        end
-        if FishConfig.NoVisualFishing then
-            fishSuppressVisuals()
-        end
-        fishLog("MinigameChanged:", status)
-    end)
-end
-
-if FishRemotes.Stopped then
-    FishRemotes.Stopped.OnClientEvent:Connect(function()
-        FishState.MinigameActive = false
-        FishState.IsFishing = false
-        FishState.LastGUID = nil
-        if FishConfig.NoVisualFishing then
-            fishSuppressVisuals()
-        end
-        fishLog("FishingStopped")
-    end)
-end
-
-if FishRemotes.Caught then
-    FishRemotes.Caught.OnClientEvent:Connect(function()
-        FishState.CaughtSignal += 1
-        FishState.MinigameActive = false
-        FishState.IsFishing = false
-        if FishConfig.NoVisualFishing then
-            fishSuppressVisuals()
-        end
-        fishLog("FishCaught!")
-    end)
-end
-
--- ═══════════════════════════════════════════════════════════════════════
--- DETEKSI ROD & SIKLUS MEMANCING
--- ═══════════════════════════════════════════════════════════════════════
-local function isRodTool(item: Instance)
+local function isRodTool(item: Instance): boolean
     if not item or not item:IsA("Tool") then return false end
+    if FishingConfigMod and FishingConfigMod.RodConfig and FishingConfigMod.RodConfig[item.Name] then
+        return true
+    end
     local n = string.lower(item.Name)
-    local attr = tostring(item:GetAttribute("ItemType") or item:GetAttribute("Category") or item:GetAttribute("Type") or "")
-    local lAttr = string.lower(attr)
-    if string.find(n, "rod") or string.find(n, "pancing") or string.find(n, "fish") or string.find(n, "reel") or string.find(n, "pole") then
-        return true
-    end
-    if string.find(lAttr, "rod") or string.find(lAttr, "fish") then
-        return true
-    end
-    if item:FindFirstChild("Bobber") or item:FindFirstChild("Handle") then
-        for _, d in ipairs(item:GetDescendants()) do
-            local dn = string.lower(d.Name)
-            if string.find(dn, "bobber") or string.find(dn, "fishing") or string.find(dn, "reel") then
-                return true
-            end
-        end
-    end
-    return false
+    return string.find(n, "rod", 1, true) ~= nil
+        or string.find(n, "scythe", 1, true) ~= nil
+        or string.find(n, "trident", 1, true) ~= nil
+        or string.find(n, "sword", 1, true) ~= nil
 end
 
 local function getEquippedRod()
-    if FishConfig.SkipRodCheck then return true end
+    if FishConfig.SkipRodCheck then return nil end
     local char = LocalPlayer.Character
     if not char then return nil end
     for _, item in ipairs(char:GetChildren()) do
@@ -541,24 +468,20 @@ local function getEquippedRod()
     return nil
 end
 
-local function ensureRodEquipped()
+local function ensureRodEquipped(): boolean
     if FishConfig.SkipRodCheck then return true end
-    if getEquippedRod() then
-        return true
-    end
-    if not FishConfig.AutoEquipRod then
-        return false
-    end
+    if getEquippedRod() ~= nil then return true end
+    if not FishConfig.AutoEquipRod then return false end
+
     local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not (backpack and hum) then
-        return false
-    end
+    if not (backpack and hum) then return false end
+
     for _, item in ipairs(backpack:GetChildren()) do
         if isRodTool(item) then
             pcall(function() hum:EquipTool(item) end)
-            safeWait(0.1, true)
+            safeWait(isFastActive() and 0.015 or 0.1, true)
             if getEquippedRod() ~= nil then
                 return true
             end
@@ -567,12 +490,32 @@ local function ensureRodEquipped()
     return false
 end
 
-local function getTargetWaterY()
+local function getRequiredTapsForRod(rodTool: Instance?): number
+    local fallback = 4
+    if not FishingConfigMod or type(FishingConfigMod.GetRequiredTaps) ~= "function" then
+        return fallback
+    end
+    local rodName = (rodTool and rodTool.Name) or "Basic Rod"
+    local ok, req = pcall(FishingConfigMod.GetRequiredTaps, rodName, false)
+    if ok and type(req) == "number" and req > 0 then
+        return math.clamp(math.floor(req), 1, 25)
+    end
+    return fallback
+end
+
+local function getNormalizedPower(): number
+    local pwr = tonumber(FishConfig.Power) or 0.85
+    if pwr > 1 then
+        pwr = pwr / 100
+    end
+    return math.clamp(pwr, 0.05, 1.0)
+end
+
+local function getTargetWaterY(power: number): number
     local char = LocalPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return 0 end
 
-    local power = tonumber(FishConfig.Power) or 0.85
     local origin = hrp.Position + hrp.CFrame.LookVector * (power * 15 + 10)
     local params = RaycastParams.new()
     params.IgnoreWater = false
@@ -586,11 +529,17 @@ local function getTargetWaterY()
     return hrp.Position.Y - 3
 end
 
+-- Alur memancing sesuai FishingConfig / PowerBarSystem / MinigameSystem
 local function runSingleFishCycle()
+    local fast = isFastActive()
     local now = os.clock()
-    if FishConfig.SafeMode then
+
+    if FishConfig.SafeMode or fast then
         local elapsedSinceAttempt = now - FishState.LastAttemptClock
-        local minGap = math.max(tonumber(FishConfig.MinCycleInterval) or 0.14, 0) + FishState.CurrentBackoff
+        local baseMin = fast
+            and (tonumber(FishConfig.FastMinCycleInterval) or 0.025)
+            or (tonumber(FishConfig.MinCycleInterval) or 0.14)
+        local minGap = math.max(baseMin, 0) + FishState.CurrentBackoff
         if elapsedSinceAttempt < minGap then
             safeWait(minGap - elapsedSinceAttempt, false)
         end
@@ -606,7 +555,7 @@ local function runSingleFishCycle()
         FishState.LastStatus = "NoHRP"
         recordCycleOutcome(false)
         fishUpdateMetrics(false, os.clock() - cycleStart)
-        safeWait(0.25, true)
+        safeWait(fast and 0.04 or 0.25, true)
         return
     end
 
@@ -614,9 +563,13 @@ local function runSingleFishCycle()
         FishState.LastStatus = "NoRod"
         recordCycleOutcome(false)
         fishUpdateMetrics(false, os.clock() - cycleStart)
-        safeWait(0.3, true)
+        safeWait(fast and 0.05 or 0.3, true)
         return
     end
+
+    local equippedRod = getEquippedRod()
+    local reqTaps = getRequiredTapsForRod(equippedRod)
+    local power = getNormalizedPower()
 
     FishState.IsFishing = true
     FishState.MinigameActive = false
@@ -626,23 +579,29 @@ local function runSingleFishCycle()
         fishSuppressVisuals()
     end
 
+    -- Tahap 1: Charge rod (PowerBarSystem flow)
     if FishRemotes.Charge then
-        safeInvoke(FishRemotes.Charge)
+        if fast then
+            task.spawn(function() safeInvoke(FishRemotes.Charge, power) end)
+        else
+            safeInvoke(FishRemotes.Charge, power)
+        end
     end
 
-    local targetY = getTargetWaterY()
+    -- Tahap 2: Cast & start minigame (FishingSystem Cast flow)
+    local targetY = getTargetWaterY(power)
     local castOk = false
     if FishRemotes.Cast then
         local okInvoke, res1, res2 = safeInvoke(
             FishRemotes.Cast,
             targetY,
-            tonumber(FishConfig.Power) or 0.85,
+            power,
             workspace:GetServerTimeNow()
         )
         if okInvoke then
             if typeof(res1) == "table" then
                 castOk = res1.Success == true
-                if not castOk and res1.Message and string.find(string.lower(tostring(res1.Message)), "space") and FishConfig.AutoSellWhenFull and FishRemotes.SellAll then
+                if not castOk and res1.Message and string.find(string.lower(tostring(res1.Message)), "full") and FishConfig.AutoSellWhenFull and FishRemotes.SellAll then
                     safeInvoke(FishRemotes.SellAll)
                 end
             else
@@ -656,7 +615,7 @@ local function runSingleFishCycle()
         FishState.LastStatus = "CastFail"
         recordCycleOutcome(false)
         fishUpdateMetrics(false, os.clock() - cycleStart)
-        safeWait(math.max(tonumber(FishConfig.CycleDelay) or 0.08, 0.16), true)
+        safeWait(fast and 0.025 or math.max(tonumber(FishConfig.CycleDelay) or 0.08, 0.16), true)
         return
     end
 
@@ -664,25 +623,37 @@ local function runSingleFishCycle()
         fishSuppressVisuals()
     end
 
-    if (tonumber(FishConfig.CastDelay) or 0) > 0 then
-        safeWait(tonumber(FishConfig.CastDelay), true)
+    local castDelay = tonumber(FishConfig.CastDelay) or 0
+    if castDelay > 0 then
+        safeWait(fast and math.min(castDelay, 0.015) or castDelay, true)
     end
 
+    -- Tahap 3: Minigame pull/tap loop -> CatchFishCompleted
     local startClock = os.clock()
-    local timeout = 6
+    local timeout = fast and math.max(tonumber(FishConfig.FastCycleTimeout) or 2.2, 0.4) or 6
+    local reelWait = fast and math.min(tonumber(FishConfig.ReelInterval) or 0.01, 0.015) or (tonumber(FishConfig.ReelInterval) or 0.04)
+    local tapsToSend = fast and math.max(1, math.ceil(reqTaps / 2)) or reqTaps
     local caughtInCycle = false
+
     while FishConfig.Enabled and FishState.IsFishing and (os.clock() - startClock) < timeout do
         if FishState.CaughtSignal > caughtBefore then
             caughtInCycle = true
             break
         end
-        if FishConfig.NoVisualFishing then
-            fishSuppressVisuals()
-        end
+
         if FishRemotes.Complete then
-            safeFire(FishRemotes.Complete)
+            for _ = 1, tapsToSend do
+                if not FishConfig.Enabled or FishState.CaughtSignal > caughtBefore then
+                    break
+                end
+                safeFire(FishRemotes.Complete)
+                if fast then
+                    safeFire(FishRemotes.Complete)
+                end
+            end
         end
-        safeWait(FishConfig.ReelInterval, true)
+
+        safeWait(reelWait, true)
     end
 
     FishState.IsFishing = false
@@ -704,6 +675,7 @@ local function runSingleFishCycle()
     end
 end
 
+-- Loop utama Auto Fish
 task.spawn(function()
     while true do
         if FishConfig.Enabled then
@@ -713,14 +685,44 @@ task.spawn(function()
                 FishState.IsFishing = false
                 FishState.LastStatus = "Error"
                 recordCycleOutcome(false)
-                safeWait(0.25, true)
+                safeWait(isFastActive() and 0.04 or 0.25, true)
             end
-            safeWait((tonumber(FishConfig.CycleDelay) or 0.08) + FishState.CurrentBackoff, true)
+            local delayAfter = (tonumber(FishConfig.CycleDelay) or 0.08) + FishState.CurrentBackoff
+            safeWait(isFastActive() and math.min(delayAfter, 0.025) or delayAfter, true)
         else
             if not FishConfig.NoVisualFishing then
                 fishRestoreVisuals()
             end
             task.wait(0.2)
+        end
+    end
+end)
+
+-- Loop Spam ON/OFF terpisah
+task.spawn(function()
+    while true do
+        if FishConfig.SpamEnabled then
+            local burst = math.clamp(math.floor(tonumber(FishConfig.SpamBurstPerTick) or 4), 1, 15)
+            local power = getNormalizedPower()
+            local targetY = getTargetWaterY(power)
+
+            for _ = 1, burst do
+                if not FishConfig.SpamEnabled then break end
+                if FishRemotes.Complete then
+                    safeFire(FishRemotes.Complete)
+                    FishState.SpamSent += 1
+                end
+                if FishRemotes.Cast then
+                    task.spawn(function()
+                        safeInvoke(FishRemotes.Cast, targetY, power, workspace:GetServerTimeNow())
+                        FishState.SpamSent += 1
+                    end)
+                end
+            end
+
+            task.wait(isFastActive() and 0.01 or 0.03)
+        else
+            task.wait(0.15)
         end
     end
 end)
@@ -795,7 +797,7 @@ ToggleBtn.TextColor3 = COLORS.text
 ToggleBtn.Font = Enum.Font.GothamBold
 ToggleBtn.TextSize = 8
 
-local GUI_W, GUI_H = 316, 292
+local GUI_W, GUI_H = 316, 352
 local Main = Instance.new("Frame", UI)
 Main.Name = "MainFrame"
 Main.Size = UDim2.new(0, GUI_W, 0, GUI_H)
@@ -838,7 +840,7 @@ local TitleLbl = Instance.new("TextLabel", TitleBar)
 TitleLbl.Size = UDim2.new(1, -16, 1, 0)
 TitleLbl.Position = UDim2.new(0, 10, 0, 0)
 TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "IKYY FISHING ENGINE  •  FAST SAFE"
+TitleLbl.Text = "IKYY FISHING ENGINE  •  SYSTEM FLOW + FAST"
 TitleLbl.TextColor3 = COLORS.text
 TitleLbl.Font = Enum.Font.GothamBold
 TitleLbl.TextSize = 9
@@ -945,7 +947,7 @@ addCorner(RodBypassBtn, 8)
 addStroke(RodBypassBtn, COLORS.line, 1, 0.3)
 
 local NoVisualBtn = Instance.new("TextButton", Main)
-NoVisualBtn.Size = UDim2.new(1, -16, 0, 26)
+NoVisualBtn.Size = UDim2.new(0.5, -11, 0, 26)
 NoVisualBtn.Position = UDim2.new(0, 8, 0, 205)
 NoVisualBtn.BorderSizePixel = 0
 NoVisualBtn.Font = Enum.Font.GothamBold
@@ -953,9 +955,27 @@ NoVisualBtn.TextSize = 8
 addCorner(NoVisualBtn, 8)
 addStroke(NoVisualBtn, COLORS.line, 1, 0.3)
 
+local SpamToggleBtn = Instance.new("TextButton", Main)
+SpamToggleBtn.Size = UDim2.new(0.5, -11, 0, 26)
+SpamToggleBtn.Position = UDim2.new(0.5, 3, 0, 205)
+SpamToggleBtn.BorderSizePixel = 0
+SpamToggleBtn.Font = Enum.Font.GothamBold
+SpamToggleBtn.TextSize = 8
+addCorner(SpamToggleBtn, 8)
+addStroke(SpamToggleBtn, COLORS.line, 1, 0.3)
+
+local FastSpeedBtn = Instance.new("TextButton", Main)
+FastSpeedBtn.Size = UDim2.new(1, -16, 0, 26)
+FastSpeedBtn.Position = UDim2.new(0, 8, 0, 236)
+FastSpeedBtn.BorderSizePixel = 0
+FastSpeedBtn.Font = Enum.Font.GothamBold
+FastSpeedBtn.TextSize = 8
+addCorner(FastSpeedBtn, 8)
+addStroke(FastSpeedBtn, COLORS.line, 1, 0.3)
+
 local ToggleFishBtn = Instance.new("TextButton", Main)
 ToggleFishBtn.Size = UDim2.new(1, -16, 0, 34)
-ToggleFishBtn.Position = UDim2.new(0, 8, 0, 238)
+ToggleFishBtn.Position = UDim2.new(0, 8, 0, 270)
 ToggleFishBtn.BorderSizePixel = 0
 ToggleFishBtn.Font = Enum.Font.GothamBold
 ToggleFishBtn.TextSize = 9
@@ -970,9 +990,17 @@ local function refreshButtons()
     RodBypassBtn.BackgroundColor3 = FishConfig.SkipRodCheck and COLORS.panelRaised or COLORS.panelSoft
     RodBypassBtn.TextColor3 = FishConfig.SkipRodCheck and COLORS.text or COLORS.muted
 
-    NoVisualBtn.Text = FishConfig.NoVisualFishing and "NO VISUAL: ON (Sembunyi Efek)" or "NO VISUAL: OFF (Tampil Efek)"
+    NoVisualBtn.Text = FishConfig.NoVisualFishing and "ANTI VISUAL: ON" or "ANTI VISUAL: OFF"
     NoVisualBtn.BackgroundColor3 = FishConfig.NoVisualFishing and COLORS.panelRaised or COLORS.panelSoft
     NoVisualBtn.TextColor3 = FishConfig.NoVisualFishing and COLORS.text or COLORS.muted
+
+    SpamToggleBtn.Text = FishConfig.SpamEnabled and "SPAM: ON" or "SPAM: OFF"
+    SpamToggleBtn.BackgroundColor3 = FishConfig.SpamEnabled and COLORS.panelRaised or COLORS.panelSoft
+    SpamToggleBtn.TextColor3 = FishConfig.SpamEnabled and COLORS.text or COLORS.muted
+
+    FastSpeedBtn.Text = FishConfig.FastSpeedMode and "FAST SPEED: ON (Mode Cepat)" or "FAST SPEED: OFF (Mode Normal)"
+    FastSpeedBtn.BackgroundColor3 = FishConfig.FastSpeedMode and COLORS.panelRaised or COLORS.panelSoft
+    FastSpeedBtn.TextColor3 = FishConfig.FastSpeedMode and COLORS.text or COLORS.muted
 
     if FishConfig.Enabled then
         ToggleFishBtn.Text = "AUTO FISH: RUNNING (KLIK UNTUK STOP)"
@@ -1000,8 +1028,19 @@ NoVisualBtn.MouseButton1Click:Connect(function()
     if FishConfig.NoVisualFishing then
         fishSuppressVisuals()
     else
+        clearVisualWatchers()
         fishRestoreVisuals()
     end
+    refreshButtons()
+end)
+
+SpamToggleBtn.MouseButton1Click:Connect(function()
+    FishConfig.SpamEnabled = not FishConfig.SpamEnabled
+    refreshButtons()
+end)
+
+FastSpeedBtn.MouseButton1Click:Connect(function()
+    FishConfig.FastSpeedMode = not FishConfig.FastSpeedMode
     refreshButtons()
 end)
 
@@ -1016,20 +1055,26 @@ ToggleFishBtn.MouseButton1Click:Connect(function()
     refreshButtons()
 end)
 
+if FishConfig.NoVisualFishing then
+    fishSuppressVisuals()
+end
+
 refreshButtons()
 
 RunService.Heartbeat:Connect(function()
     if not UI.Parent or not Main.Visible then return end
     TelemetryLbl.Text = string.format(
-        "CPS: %.1f | Avg: %.2f ms\nCaught: %d | Status: %s",
+        "Mode: %s | Spam: %s (%d)\nCPS: %.1f | Avg: %.2f ms | Caught: %d",
+        isFastActive() and "FAST" or "SAFE",
+        FishConfig.SpamEnabled and "ON" or "OFF",
+        FishState.SpamSent,
         FishState.CyclesPerSecond,
         FishState.AvgCycleMs,
-        FishState.CaughtSignal,
-        FishState.LastStatus
+        FishState.CaughtSignal
     )
     if not boxCast:IsFocused() then boxCast.Text = tostring(FishConfig.CastDelay or 0) end
     if not boxReel:IsFocused() then boxReel.Text = tostring(FishConfig.ReelInterval or 0) end
     if not boxCycle:IsFocused() then boxCycle.Text = tostring(FishConfig.CycleDelay or 0) end
 end)
 
-print("IKYY FISHING ENGINE loaded (Fast Safe | Anti-Spam Guard + Scanner active)")
+print("IKYY FISHING ENGINE loaded (FishingSystem Flow + Fast Speed + Anti Visual + Spam)")
