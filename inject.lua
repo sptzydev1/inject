@@ -1,7 +1,8 @@
 --[[
-    IKYY FISHING ENGINE (STANDALONE + FAST SAFE / ANTI-SPAM GUARD)
+    IKYY FISHING ENGINE (STANDALONE + FAST SAFE / ANTI-SPAM GUARD + REMOTE SCANNER)
     - Tanpa hook (lebih stabil & tidak menambah jejak hook di klien)
     - Preset lebih cepat dengan rate-limit, jitter & adaptive backoff tetap aktif
+    - Scan otomatis RemoteEvent/RemoteFunction jika nama remote bawaan tidak ditemukan
 ]]
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -235,7 +236,7 @@ local function fishSuppressVisuals()
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- TELEMETRI CPS & REMOTES
+-- TELEMETRI CPS & REMOTE SCANNER + FALLBACK
 -- ═══════════════════════════════════════════════════════════════════════
 local function fishUpdateMetrics(completedNow: boolean, durationSec: number)
     local now = os.clock()
@@ -280,43 +281,186 @@ local function fishUpdateMetrics(completedNow: boolean, durationSec: number)
     end
 end
 
-local function getFishRemote(name, isFunction)
-    local okNet, NetMod = pcall(function()
-        return require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Net"))
-    end)
-    if okNet and NetMod then
-        local okCall, rem = pcall(function()
-            if isFunction then
-                return NetMod:RemoteFunction(name)
-            end
-            return NetMod:RemoteEvent(name)
-        end)
-        if okCall and rem then
-            return rem
-        end
+local cachedNetModule = nil
+local netChecked = false
+
+local function getNetModule()
+    if netChecked then
+        return cachedNetModule
+    end
+    netChecked = true
+
+    local packages = ReplicatedStorage:FindFirstChild("Packages")
+    if not packages then
+        return nil
     end
 
-    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-        if obj.Name == name then
-            if isFunction and obj:IsA("RemoteFunction") then
-                return obj
-            elseif not isFunction and obj:IsA("RemoteEvent") then
-                return obj
-            end
-        end
+    local netObj = packages:FindFirstChild("Net")
+    if not netObj or not netObj:IsA("ModuleScript") then
+        return nil
     end
-    return nil
+
+    local ok, mod = pcall(require, netObj)
+    if ok and mod then
+        cachedNetModule = mod
+    end
+    return cachedNetModule
 end
 
+local function collectAllRemotes()
+    local events: { RemoteEvent } = {}
+    local functions: { RemoteFunction } = {}
+    local seen: { [Instance]: boolean } = {}
+
+    local roots = {
+        ReplicatedStorage,
+        LocalPlayer:FindFirstChildOfClass("PlayerGui"),
+        LocalPlayer.Character
+    }
+
+    for _, root in ipairs(roots) do
+        if root then
+            for _, obj in ipairs(root:GetDescendants()) do
+                if not seen[obj] then
+                    if obj:IsA("RemoteEvent") then
+                        seen[obj] = true
+                        table.insert(events, obj)
+                    elseif obj:IsA("RemoteFunction") then
+                        seen[obj] = true
+                        table.insert(functions, obj)
+                    end
+                end
+            end
+        end
+    end
+
+    return events, functions
+end
+
+local allEvents, allFunctions = collectAllRemotes()
+
+local function scoreRemoteName(rem: Instance, keywords: { [string]: number }): number
+    local lowerName = string.lower(rem.Name)
+    local fullPath = string.lower(rem:GetFullName())
+    local score = 0
+
+    for kw, weight in pairs(keywords) do
+        if string.find(lowerName, kw, 1, true) then
+            score += weight * 2
+        elseif string.find(fullPath, kw, 1, true) then
+            score += weight
+        end
+    end
+
+    if string.find(lowerName, "chat", 1, true)
+        or string.find(lowerName, "music", 1, true)
+        or string.find(lowerName, "setting", 1, true)
+        or string.find(lowerName, "effect", 1, true) then
+        score -= 5
+    end
+
+    return score
+end
+
+local function findBestRemote(exactNames: { string }, isFunction: boolean, keywords: { [string]: number })
+    local NetMod = getNetModule()
+
+    for _, exactName in ipairs(exactNames) do
+        if NetMod then
+            local okCall, rem = pcall(function()
+                if isFunction then
+                    return NetMod:RemoteFunction(exactName)
+                end
+                return NetMod:RemoteEvent(exactName)
+            end)
+            if okCall and rem then
+                return rem, "NetExact:" .. exactName
+            end
+        end
+
+        local pool = isFunction and allFunctions or allEvents
+        for _, rem in ipairs(pool) do
+            if rem.Name == exactName then
+                return rem, "Exact:" .. rem:GetFullName()
+            end
+        end
+    end
+
+    local pool = isFunction and allFunctions or allEvents
+    local bestRem = nil
+    local bestScore = 0
+
+    for _, rem in ipairs(pool) do
+        local s = scoreRemoteName(rem, keywords)
+        if s > bestScore then
+            bestScore = s
+            bestRem = rem
+        end
+    end
+
+    if bestRem and bestScore > 0 then
+        return bestRem, string.format("Scan(%d):%s", bestScore, bestRem.Name)
+    end
+
+    return nil, "NotFound"
+end
+
+local ChargeRem, ChargeSrc = findBestRemote(
+    { "ChargeFishingRod", "ChargeRod" },
+    true,
+    { charge = 4, power = 3, rod = 2, fish = 1 }
+)
+
+local CastRem, CastSrc = findBestRemote(
+    { "RequestFishingMinigameStarted", "CastRod", "CastLine", "StartFishing" },
+    true,
+    { cast = 5, start = 3, minigame = 3, fish = 2, rod = 1 }
+)
+
+local CompleteRem, CompleteSrc = findBestRemote(
+    { "CatchFishCompleted", "FishingCompleted", "ReelComplete", "CompleteFishing" },
+    false,
+    { complete = 5, catch = 4, reel = 4, finish = 3, fish = 2 }
+)
+
+local CaughtRem, CaughtSrc = findBestRemote(
+    { "FishCaught", "CaughtFish", "OnFishCaught" },
+    false,
+    { caught = 5, catch = 3, fish = 2, reward = 1 }
+)
+
+local ChangedRem, ChangedSrc = findBestRemote(
+    { "FishingMinigameChanged", "MinigameChanged" },
+    false,
+    { minigame = 4, fish = 2, state = 1 }
+)
+
+local StoppedRem, StoppedSrc = findBestRemote(
+    { "FishingStopped", "StopFishing" },
+    false,
+    { stop = 4, fish = 2 }
+)
+
+local SellAllRem, SellAllSrc = findBestRemote(
+    { "SellAllItems", "SellAll", "SellInventory" },
+    true,
+    { sellall = 6, sell = 4, inventory = 2 }
+)
+
 local FishRemotes = {
-    Changed = getFishRemote("FishingMinigameChanged", false),
-    Stopped = getFishRemote("FishingStopped", false),
-    Caught = getFishRemote("FishCaught", false),
-    Complete = getFishRemote("CatchFishCompleted", false),
-    Charge = getFishRemote("ChargeFishingRod", true),
-    Cast = getFishRemote("RequestFishingMinigameStarted", true),
-    SellAll = getFishRemote("SellAllItems", true)
+    Changed = ChangedRem,
+    Stopped = StoppedRem,
+    Caught = CaughtRem,
+    Complete = CompleteRem,
+    Charge = ChargeRem,
+    Cast = CastRem,
+    SellAll = SellAllRem
 }
+
+print(string.format(
+    "[IkyyFish-Scan] Cast=%s | Complete=%s | Caught=%s | Sell=%s",
+    CastSrc, CompleteSrc, CaughtSrc, SellAllSrc
+))
 
 if FishRemotes.Changed then
     FishRemotes.Changed.OnClientEvent:Connect(function(status, payload)
@@ -888,4 +1032,4 @@ RunService.Heartbeat:Connect(function()
     if not boxCycle:IsFocused() then boxCycle.Text = tostring(FishConfig.CycleDelay or 0) end
 end)
 
-print("IKYY FISHING ENGINE loaded (Fast Safe | Anti-Spam Guard active)")
+print("IKYY FISHING ENGINE loaded (Fast Safe | Anti-Spam Guard + Scanner active)")
