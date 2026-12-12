@@ -1,7 +1,7 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.13 - PURE EXPLORER SL SCAN + TOOLBAR   ║
-    ║   1. Search List File Internal  |  2. Search SL Explorer Only        ║
+    ║   IKYY PROJECT IMPORTER v4.13 - FISHING ENGINE + EXPLORER & TOOLBAR  ║
+    ║   1. Search List File Internal  |  2. Fishing Loop + CPS + NoVisual  ║
     ║   3. Auto Shift Red->Blue + Vertical Icon/Label Slot + SL GUI Sync   ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
@@ -14,6 +14,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 -- ═══════════════════════════════════════════════════════════════════════
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
@@ -918,221 +919,465 @@ local function scanIkyyAllFiles()
 end
 
 -- ═══════════════════════════════════════════════════════════════════════
--- PURE EXPLORER SL CONTENT, AUDIO & ANIMATION SCANNER
+-- FISHING ENGINE (CHARGE -> CAST -> COMPLETE + CPS + NO VISUAL)
 -- ═══════════════════════════════════════════════════════════════════════
-local EXPLORER_SERVICE_MAP = {
-    { service = "Workspace", labelID = "Workspace" },
-    { service = "Players", labelID = "Pemain" },
-    { service = "Lighting", labelID = "Pencahayaan" },
-    { service = "ReplicatedFirst", labelID = "Direplikasi Pertama Kali" },
-    { service = "ReplicatedStorage", labelID = "ReplicatedStorage" },
-    { service = "SoundService", labelID = "Layanan Suara" },
-    { service = "StarterGui", labelID = "GUI Pemula" },
-    { service = "StarterPack", labelID = "Paket Pemula" },
-    { service = "StarterPlayer", labelID = "Pemain Pemula" },
-    { service = "Teams", labelID = "Tim" },
-    { service = "TextChatService", labelID = "Layanan Obrolan Teks" },
-    { service = "ServerScriptService", labelID = "Layanan Skrip Server" },
-    { service = "ServerStorage", labelID = "Penyimpanan Server" },
-    { service = "UIDragDetectorService", labelID = "Layanan Detektor Drag UID" }
+local FishConfig = {
+    Enabled = false,
+    NoVisualFishing = true,
+    HideFishingGui = true,
+    CastDelay = 0.08,
+    ReelInterval = 0.03,
+    CycleDelay = 0.05,
+    Power = 0.85,
+    AutoEquipRod = true,
+    AutoSellWhenFull = true,
+    PerfWindowSeconds = 1.0,
+    PerfLogInterval = 2.0,
+    VerboseLog = false
 }
 
-local function formatExplorerPath(inst, labelID)
-    local full = inst:GetFullName()
-    local parts = string.split(full, ".")
-    if #parts > 0 and labelID and labelID ~= "" and labelID ~= parts[1] then
-        parts[1] = parts[1] .. " (" .. labelID .. ")"
+local FishState = {
+    MinigameActive = false,
+    LastGUID = nil,
+    IsFishing = false,
+    CaughtSignal = 0,
+    CyclesAttempted = 0,
+    CyclesCompleted = 0,
+    CyclesPerSecond = 0,
+    AvgCycleMs = 0,
+    LastCycleMs = 0,
+    LastStatus = "Ready"
+}
+
+local fishCompletionTimestamps: { number } = {}
+local fishLastPerfClock = os.clock()
+local fishSmoothedCycleSec = 0
+local hiddenFishVisuals: { [Instance]: { Parent: Instance?, Enabled: boolean?, Transparency: number? } } = {}
+
+local function fishLog(...)
+    if FishConfig.VerboseLog then
+        print("[IkyyFish]", ...)
     end
-    return table.concat(parts, " > ")
 end
 
-local function extractAssetIdsFromLine(line, kind)
-    local ids = {}
-    local seen = {}
-    local lowerLine = string.lower(line or "")
-    local hasAudioHint = lowerLine:find("sound", 1, true) or lowerLine:find("audio", 1, true) or lowerLine:find("sfx", 1, true) or lowerLine:find("music", 1, true)
-    local hasAnimHint = lowerLine:find("anim", 1, true) or lowerLine:find("keyframe", 1, true) or lowerLine:find("emote", 1, true) or lowerLine:find("pose", 1, true)
+local function fishRememberAndHide(inst: Instance)
+    if not inst or not inst.Parent or hiddenFishVisuals[inst] then
+        return
+    end
 
-    local function pushId(idStr)
-        local cleanId = tostring(idStr or ""):match("%d+")
-        if cleanId and #cleanId >= 4 and not seen[cleanId] then
-            seen[cleanId] = true
-            table.insert(ids, cleanId)
+    local rec = { Parent = inst.Parent }
+    if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") or inst:IsA("Highlight") or inst:IsA("ScreenGui") then
+        rec.Enabled = inst.Enabled
+        inst.Enabled = false
+    elseif inst:IsA("BasePart") or inst:IsA("Decal") then
+        rec.Transparency = inst.Transparency
+        inst.Transparency = 1
+    end
+
+    local n = string.lower(inst.Name)
+    local isFishingProp = string.find(n, "bobber")
+        or string.find(n, "float")
+        or string.find(n, "line")
+        or string.find(n, "hook")
+        or string.find(n, "caughtfish")
+        or string.find(n, "fishingvisual")
+        or inst:GetAttribute("FishingVisual") == true
+
+    if isFishingProp and not inst:IsA("ScreenGui") then
+        inst.Parent = nil
+    end
+
+    hiddenFishVisuals[inst] = rec
+end
+
+local function fishRestoreVisuals()
+    for inst, rec in pairs(hiddenFishVisuals) do
+        pcall(function()
+            if rec.Enabled ~= nil and (inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") or inst:IsA("Highlight") or inst:IsA("ScreenGui")) then
+                inst.Enabled = rec.Enabled
+            end
+            if rec.Transparency ~= nil and (inst:IsA("BasePart") or inst:IsA("Decal")) then
+                inst.Transparency = rec.Transparency
+            end
+            if rec.Parent and inst.Parent == nil then
+                inst.Parent = rec.Parent
+            end
+        end)
+        hiddenFishVisuals[inst] = nil
+    end
+end
+
+local function fishSuppressVisuals()
+    if not FishConfig.NoVisualFishing then
+        fishRestoreVisuals()
+        return
+    end
+
+    local cam = workspace.CurrentCamera
+    if cam then
+        local schoolRoot = cam:FindFirstChild("ClientRuntimeSchools")
+        if schoolRoot then
+            for _, child in ipairs(schoolRoot:GetChildren()) do
+                pcall(function() child:Destroy() end)
+            end
         end
     end
 
-    for rbxId in line:gmatch("rbxassetid://(%d+)") do
-        pushId(rbxId)
-    end
-    for assetId in line:gmatch("id=(%d+)") do
-        pushId(assetId)
-    end
-    for numId in line:gmatch("[%s:=%(%[\"'](%d%d%d%d%d%d+)[%s%)%],\"';]") do
-        if kind == "AUDIO" and hasAudioHint then
-            pushId(numId)
-        elseif kind == "ANIM" and hasAnimHint then
-            pushId(numId)
-        elseif not kind then
-            pushId(numId)
+    local char = LocalPlayer.Character
+    if char then
+        for _, desc in ipairs(char:GetDescendants()) do
+            local n = string.lower(desc.Name)
+            if desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or string.find(n, "bobber") or string.find(n, "line") then
+                pcall(fishRememberAndHide, desc)
+            end
         end
     end
-    return ids
-end
 
-local function detectMediaKind(line, instClass)
-    local lower = string.lower(line or "")
-    local cls = string.lower(instClass or "")
-    if cls == "sound" or lower:find("soundid", 1, true) or lower:find("sound", 1, true) or lower:find("audio", 1, true) then
-        return "AUDIO"
-    end
-    if cls == "animation" or lower:find("animationid", 1, true) or lower:find("anim", 1, true) then
-        return "ANIM"
-    end
-    return "TEXT"
-end
-
-local function collectSLSearchTargets()
-    local targets = {}
-    local seenKeys = {}
-
-    local function addTarget(entry)
-        local key = tostring(entry.path or "") .. "|" .. tostring(entry.title or "")
-        if seenKeys[key] then return end
-        seenKeys[key] = true
-        table.insert(targets, entry)
+    for _, obj in ipairs(workspace:GetChildren()) do
+        local n = string.lower(obj.Name)
+        if string.find(n, "bobber") or string.find(n, "fishing") or string.find(n, "caught") then
+            for _, desc in ipairs(obj:GetDescendants()) do
+                if desc:IsA("BasePart") or desc:IsA("ParticleEmitter") or desc:IsA("Trail") or desc:IsA("Beam") or desc:IsA("Highlight") then
+                    pcall(fishRememberAndHide, desc)
+                end
+            end
+            if obj:IsA("BasePart") or obj:IsA("Model") then
+                pcall(fishRememberAndHide, obj)
+            end
+        end
     end
 
-    for _, mapEntry in ipairs(EXPLORER_SERVICE_MAP) do
-        local okSvc, svc = pcall(function() return game:GetService(mapEntry.service) end)
-        if okSvc and svc then
-            local okDesc, desc = pcall(function() return svc:GetDescendants() end)
-            if okDesc and desc then
-                for _, inst in ipairs(desc) do
-                    local prettyPath = formatExplorerPath(inst, mapEntry.labelID)
-                    if inst:IsA("LuaSourceContainer") then
-                        local src = getLatestContainerSource(inst) or ""
-                        addTarget({
-                            title = inst.Name,
-                            path = prettyPath,
-                            sourceText = src,
-                            instClass = inst.ClassName,
-                            fileInfo = {
-                                name = inst.Name,
-                                path = (_G.IKYY_EXPORT_TARGETS[inst] and _G.IKYY_EXPORT_TARGETS[inst].path) or ("Delta/Delta/Workspace/ikyy/" .. inst.Name),
-                                ftype = inst.ClassName
-                            }
-                        })
-                    elseif inst:IsA("Sound") then
-                        local sid = tostring(inst.SoundId or "")
-                        addTarget({
-                            title = inst.Name,
-                            path = prettyPath,
-                            sourceText = "-- SoundId: " .. sid,
-                            instClass = "Sound",
-                            forcedKind = "AUDIO",
-                            assetId = sid:match("%d+") or sid
-                        })
-                    elseif inst:IsA("Animation") then
-                        local aid = tostring(inst.AnimationId or "")
-                        addTarget({
-                            title = inst.Name,
-                            path = prettyPath,
-                            sourceText = "-- AnimationId: " .. aid,
-                            instClass = "Animation",
-                            forcedKind = "ANIM",
-                            assetId = aid:match("%d+") or aid
-                        })
+    if FishConfig.HideFishingGui then
+        local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            for _, gui in ipairs(pg:GetChildren()) do
+                if gui:IsA("ScreenGui") and gui.Name ~= "IkyyProjectImporterUI" and gui.Name ~= "IkyyExecutedToolbarSlot" and gui.Enabled then
+                    local gn = string.lower(gui.Name)
+                    if string.find(gn, "fish") or string.find(gn, "minigame") or string.find(gn, "reel") then
+                        pcall(fishRememberAndHide, gui)
                     end
                 end
             end
         end
     end
-
-    return targets
 end
 
-local function searchSLContents(queryText, filterMode)
-    local q = string.lower((queryText or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-    local targets = collectSLSearchTargets()
-    local results = {}
+local function fishUpdateMetrics(completedNow: boolean, durationSec: number)
+    local now = os.clock()
+    FishState.LastCycleMs = durationSec * 1000
 
-    for _, item in ipairs(targets) do
-        local src = item.sourceText or ""
-        local lines = string.split(src, "\n")
-        local matchedAnyLine = false
+    if fishSmoothedCycleSec == 0 then
+        fishSmoothedCycleSec = durationSec
+    else
+        fishSmoothedCycleSec = fishSmoothedCycleSec * 0.85 + durationSec * 0.15
+    end
+    FishState.AvgCycleMs = fishSmoothedCycleSec * 1000
 
-        for lineNo, rawLine in ipairs(lines) do
-            local line = rawLine:gsub("\r", "")
-            local lowerLine = string.lower(line)
-            local kind = item.forcedKind or detectMediaKind(line, item.instClass)
-            local ids = item.assetId and {item.assetId} or extractAssetIdsFromLine(line, kind)
+    if completedNow then
+        table.insert(fishCompletionTimestamps, now)
+    end
 
-            local matchesQuery = (q == "")
-                or string.find(lowerLine, q, 1, true) ~= nil
-                or string.find(string.lower(item.title or ""), q, 1, true) ~= nil
-                or string.find(string.lower(item.path or ""), q, 1, true) ~= nil
+    local winSec = math.max(tonumber(FishConfig.PerfWindowSeconds) or 1.0, 0.1)
+    local cutoff = now - winSec
+    while #fishCompletionTimestamps > 0 and fishCompletionTimestamps[1] < cutoff do
+        table.remove(fishCompletionTimestamps, 1)
+    end
 
-            if q ~= "" and filterMode == "AUDIO" then
-                matchesQuery = matchesQuery and (kind == "AUDIO" or #ids > 0 or string.find(lowerLine, "sound", 1, true) ~= nil or string.find(lowerLine, "audio", 1, true) ~= nil)
-            elseif q == "" and filterMode == "AUDIO" then
-                matchesQuery = (kind == "AUDIO" or (#ids > 0 and string.find(lowerLine, "anim", 1, true) == nil))
-            elseif q ~= "" and filterMode == "ANIM" then
-                matchesQuery = matchesQuery and (kind == "ANIM" or #ids > 0 or string.find(lowerLine, "anim", 1, true) ~= nil)
-            elseif q == "" and filterMode == "ANIM" then
-                matchesQuery = (kind == "ANIM" or (#ids > 0 and string.find(lowerLine, "sound", 1, true) == nil))
+    FishState.CyclesPerSecond = #fishCompletionTimestamps / winSec
+
+    local logInt = tonumber(FishConfig.PerfLogInterval) or 0
+    if logInt > 0 and (now - fishLastPerfClock) >= logInt then
+        fishLastPerfClock = now
+        local rate = FishState.CyclesAttempted > 0
+            and (FishState.CyclesCompleted / FishState.CyclesAttempted) * 100
+            or 0
+        print(string.format(
+            "[IkyyFish-Perf] CPS: %.1f | Avg: %.2f ms | Done: %d/%d (%.1f%%) | Caught: %d | Status: %s",
+            FishState.CyclesPerSecond,
+            FishState.AvgCycleMs,
+            FishState.CyclesCompleted,
+            FishState.CyclesAttempted,
+            rate,
+            FishState.CaughtSignal,
+            FishState.LastStatus
+        ))
+    end
+end
+
+local function getFishRemote(name, isFunction)
+    local okNet, NetMod = pcall(function()
+        return require(ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Net"))
+    end)
+    if okNet and NetMod then
+        local okCall, rem = pcall(function()
+            if isFunction then
+                return NetMod:RemoteFunction(name)
             end
+            return NetMod:RemoteEvent(name)
+        end)
+        if okCall and rem then
+            return rem
+        end
+    end
 
-            if matchesQuery then
-                local trimmed = line:gsub("^%s+", "")
-                if #trimmed > 0 or #ids > 0 then
-                    local idLabel = (#ids > 0) and ("ID: " .. table.concat(ids, ", ")) or ""
-                    local snippet = (#trimmed > 0) and trimmed or idLabel
-                    table.insert(results, {
-                        title = item.title,
-                        path = item.path,
-                        lineNo = lineNo,
-                        kind = kind,
-                        ids = ids,
-                        idLabel = idLabel,
-                        snippet = snippet,
-                        fullSource = src,
-                        fileInfo = item.fileInfo or {
-                            name = item.title,
-                            path = item.path,
-                            ftype = item.instClass or "SL"
-                        }
-                    })
-                    matchedAnyLine = true
-                    if #results >= 140 then
-                        return results
-                    end
-                end
+    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+        if obj.Name == name then
+            if isFunction and obj:IsA("RemoteFunction") then
+                return obj
+            elseif not isFunction and obj:IsA("RemoteEvent") then
+                return obj
             end
         end
+    end
+    return nil
+end
 
-        if not matchedAnyLine and q ~= "" and filterMode == "ALL" then
-            if string.find(string.lower(item.path or ""), q, 1, true) or string.find(string.lower(item.title or ""), q, 1, true) then
-                table.insert(results, {
-                    title = item.title,
-                    path = item.path,
-                    lineNo = 1,
-                    kind = item.forcedKind or "TEXT",
-                    ids = item.assetId and {item.assetId} or {},
-                    idLabel = item.assetId and ("ID: " .. item.assetId) or "",
-                    snippet = "Cocok pada nama/jalur: " .. tostring(item.path),
-                    fullSource = src,
-                    fileInfo = item.fileInfo or {
-                        name = item.title,
-                        path = item.path,
-                        ftype = item.instClass or "SL"
-                    }
-                })
+local FishRemotes = {
+    Changed = getFishRemote("FishingMinigameChanged", false),
+    Stopped = getFishRemote("FishingStopped", false),
+    Caught = getFishRemote("FishCaught", false),
+    Complete = getFishRemote("CatchFishCompleted", false),
+    Charge = getFishRemote("ChargeFishingRod", true),
+    Cast = getFishRemote("RequestFishingMinigameStarted", true),
+    SellAll = getFishRemote("SellAllItems", true)
+}
+
+if FishRemotes.Changed then
+    FishRemotes.Changed.OnClientEvent:Connect(function(status, payload)
+        if status == "Stop" then
+            FishState.MinigameActive = false
+            FishState.LastGUID = nil
+        else
+            FishState.MinigameActive = true
+            if typeof(payload) == "table" and payload.UUID then
+                FishState.LastGUID = payload.UUID
+            end
+        end
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+        fishLog("MinigameChanged:", status)
+    end)
+end
+
+if FishRemotes.Stopped then
+    FishRemotes.Stopped.OnClientEvent:Connect(function()
+        FishState.MinigameActive = false
+        FishState.IsFishing = false
+        FishState.LastGUID = nil
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+        fishLog("FishingStopped")
+    end)
+end
+
+if FishRemotes.Caught then
+    FishRemotes.Caught.OnClientEvent:Connect(function()
+        FishState.CaughtSignal += 1
+        FishState.MinigameActive = false
+        FishState.IsFishing = false
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+        fishLog("FishCaught!")
+    end)
+end
+
+local function getEquippedRod()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    for _, item in ipairs(char:GetChildren()) do
+        if item:IsA("Tool") then
+            local n = string.lower(item.Name)
+            if string.find(n, "rod") or string.find(n, "pancing") or item:GetAttribute("ItemType") == "Fishing Rods" then
+                return item
+            end
+        end
+    end
+    return nil
+end
+
+local function ensureRodEquipped()
+    if getEquippedRod() then
+        return true
+    end
+    if not FishConfig.AutoEquipRod then
+        return false
+    end
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not (backpack and hum) then
+        return false
+    end
+    for _, item in ipairs(backpack:GetChildren()) do
+        if item:IsA("Tool") then
+            local n = string.lower(item.Name)
+            if string.find(n, "rod") or string.find(n, "pancing") or item:GetAttribute("ItemType") == "Fishing Rods" then
+                pcall(function() hum:EquipTool(item) end)
+                task.wait(0.1)
+                return getEquippedRod() ~= nil
+            end
+        end
+    end
+    return false
+end
+
+local function getTargetWaterY()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return 0 end
+
+    local power = tonumber(FishConfig.Power) or 0.85
+    local origin = hrp.Position + hrp.CFrame.LookVector * (power * 15 + 10)
+    local params = RaycastParams.new()
+    params.IgnoreWater = false
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = { char }
+
+    local result = workspace:Raycast(origin + Vector3.new(0, 10, 0), Vector3.new(0, -120, 0), params)
+    if result then
+        return result.Position.Y
+    end
+    return hrp.Position.Y - 3
+end
+
+local function waitFishDelay(val)
+    local sec = tonumber(val) or 0
+    if sec > 0 then
+        task.wait(sec)
+    else
+        RunService.Heartbeat:Wait()
+    end
+end
+
+local function runSingleFishCycle()
+    local cycleStart = os.clock()
+    FishState.CyclesAttempted += 1
+
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        FishState.LastStatus = "NoHRP"
+        fishUpdateMetrics(false, os.clock() - cycleStart)
+        task.wait(0.25)
+        return
+    end
+
+    if not ensureRodEquipped() then
+        FishState.LastStatus = "NoRod"
+        fishUpdateMetrics(false, os.clock() - cycleStart)
+        task.wait(0.3)
+        return
+    end
+
+    FishState.IsFishing = true
+    FishState.MinigameActive = false
+    local caughtBefore = FishState.CaughtSignal
+
+    if FishConfig.NoVisualFishing then
+        fishSuppressVisuals()
+    end
+
+    if FishRemotes.Charge then
+        pcall(function() FishRemotes.Charge:InvokeServer() end)
+    end
+
+    local targetY = getTargetWaterY()
+    local castOk = false
+    if FishRemotes.Cast then
+        local okInvoke, res1, res2 = pcall(function()
+            return FishRemotes.Cast:InvokeServer(targetY, tonumber(FishConfig.Power) or 0.85, workspace:GetServerTimeNow())
+        end)
+        if okInvoke then
+            if typeof(res1) == "table" then
+                castOk = res1.Success == true
+                if not castOk and res1.Message and string.find(string.lower(tostring(res1.Message)), "space") and FishConfig.AutoSellWhenFull and FishRemotes.SellAll then
+                    pcall(function() FishRemotes.SellAll:InvokeServer() end)
+                end
+            else
+                castOk = res1 == true or res2 ~= nil
             end
         end
     end
 
-    return results
+    if not castOk then
+        FishState.IsFishing = false
+        FishState.LastStatus = "CastFail"
+        fishUpdateMetrics(false, os.clock() - cycleStart)
+        task.wait(math.max(tonumber(FishConfig.CycleDelay) or 0, 0.15))
+        return
+    end
+
+    if FishConfig.NoVisualFishing then
+        fishSuppressVisuals()
+    end
+
+    if (tonumber(FishConfig.CastDelay) or 0) > 0 then
+        task.wait(tonumber(FishConfig.CastDelay))
+    end
+
+    local startClock = os.clock()
+    local timeout = 6
+    local caughtInCycle = false
+    while FishConfig.Enabled and FishState.IsFishing and (os.clock() - startClock) < timeout do
+        if FishState.CaughtSignal > caughtBefore then
+            caughtInCycle = true
+            break
+        end
+        if FishConfig.NoVisualFishing then
+            fishSuppressVisuals()
+        end
+        if FishRemotes.Complete then
+            pcall(function() FishRemotes.Complete:FireServer() end)
+        end
+        waitFishDelay(FishConfig.ReelInterval)
+    end
+
+    FishState.IsFishing = false
+    FishState.MinigameActive = false
+
+    if FishConfig.NoVisualFishing then
+        fishSuppressVisuals()
+    end
+
+    if caughtInCycle then
+        FishState.CyclesCompleted += 1
+        FishState.LastStatus = "Caught"
+        fishUpdateMetrics(true, os.clock() - cycleStart)
+    else
+        FishState.LastStatus = "Timeout"
+        fishUpdateMetrics(false, os.clock() - cycleStart)
+    end
 end
+
+task.spawn(function()
+    while true do
+        if FishConfig.Enabled then
+            local ok, err = pcall(runSingleFishCycle)
+            if not ok then
+                fishLog("Cycle error:", err)
+                FishState.IsFishing = false
+                FishState.LastStatus = "Error"
+                task.wait(0.2)
+            end
+            if (tonumber(FishConfig.CycleDelay) or 0) > 0 then
+                task.wait(tonumber(FishConfig.CycleDelay))
+            else
+                RunService.Heartbeat:Wait()
+            end
+        else
+            if not FishConfig.NoVisualFishing then
+                fishRestoreVisuals()
+            end
+            task.wait(0.2)
+        end
+    end
+end)
+
+_G.IKYY_FISHING_CONFIG = FishConfig
+_G.IKYY_FISHING_STATE = FishState
 
 -- ═══════════════════════════════════════════════════════════════════════
 -- THEME: DARK WHITE & COMPACT ROUNDED CENTER UI
@@ -1264,14 +1509,14 @@ local TitleSubtitle = Instance.new("TextLabel", TitleBar)
 TitleSubtitle.Size = UDim2.new(1, -24, 0, 12)
 TitleSubtitle.Position = UDim2.new(0, 12, 0, 23)
 TitleSubtitle.BackgroundTransparency = 1
-TitleSubtitle.Text = "1. FILE LIST SEARCH  •  2. SL EXPLORER SCAN"
+TitleSubtitle.Text = "1. FILE LIST SEARCH  •  2. AUTO FISHING + NO VISUAL"
 TitleSubtitle.TextColor3 = COLORS.muted
 TitleSubtitle.Font = Enum.Font.GothamMedium
 TitleSubtitle.TextSize = 7
 TitleSubtitle.TextXAlignment = Enum.TextXAlignment.Left
 TitleSubtitle.TextTruncate = Enum.TextTruncate.AtEnd
 
--- TAB BAR (FILES | SEARCH)
+-- TAB BAR (FILES | FISHING)
 local TabBar = Instance.new("Frame", Main)
 TabBar.Size = UDim2.new(1, -18, 0, 25)
 TabBar.Position = UDim2.new(0, 9, 0, 48)
@@ -1293,17 +1538,17 @@ FilesTabBtn.TextSize = 7
 FilesTabBtn.TextTruncate = Enum.TextTruncate.AtEnd
 addCorner(FilesTabBtn, 8)
 
-local SearchTabBtn = Instance.new("TextButton", TabBar)
-SearchTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
-SearchTabBtn.Position = UDim2.new(0.5, 1, 0, 2)
-SearchTabBtn.BackgroundColor3 = COLORS.panelSoft
-SearchTabBtn.BorderSizePixel = 0
-SearchTabBtn.Text = "SEARCH (SL SCAN)"
-SearchTabBtn.TextColor3 = COLORS.text
-SearchTabBtn.Font = Enum.Font.GothamBold
-SearchTabBtn.TextSize = 7
-SearchTabBtn.TextTruncate = Enum.TextTruncate.AtEnd
-addCorner(SearchTabBtn, 8)
+local FishingTabBtn = Instance.new("TextButton", TabBar)
+FishingTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
+FishingTabBtn.Position = UDim2.new(0.5, 1, 0, 2)
+FishingTabBtn.BackgroundColor3 = COLORS.panelSoft
+FishingTabBtn.BorderSizePixel = 0
+FishingTabBtn.Text = "FISHING (AUTO + CPS)"
+FishingTabBtn.TextColor3 = COLORS.text
+FishingTabBtn.Font = Enum.Font.GothamBold
+FishingTabBtn.TextSize = 7
+FishingTabBtn.TextTruncate = Enum.TextTruncate.AtEnd
+addCorner(FishingTabBtn, 8)
 
 -- Dragging System Main UI
 local dragToggle, dragStart, startPos
@@ -1315,7 +1560,7 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if dragToggle and isMoveInput(input) then
         local delta = input.Position - dragStart
-        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, tStartPos and startPos.Y.Scale or 0, startPos.Y.Offset + delta.Y)
     end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -1462,140 +1707,149 @@ EmptyCaption.TextSize = 7
 EmptyCaption.TextXAlignment = Enum.TextXAlignment.Center
 EmptyCaption.TextTruncate = Enum.TextTruncate.AtEnd
 
--- SEARCH 2: SEARCH TEKS SCAN SL + AUDIO ID + ANIMATION ID (EXPLORER ONLY)
-local SearchPage = Instance.new("Frame", Main)
-SearchPage.Name = "SearchSLPage"
-SearchPage.Size = UDim2.new(1, -18, 1, -110)
-SearchPage.Position = UDim2.new(0, 9, 0, 77)
-SearchPage.BackgroundColor3 = COLORS.panel
-SearchPage.BorderSizePixel = 0
-SearchPage.ClipsDescendants = true
-SearchPage.Visible = false
-addCorner(SearchPage, 14)
-addStroke(SearchPage, COLORS.line, 1, 0.35)
+-- TAB 2: FISHING ENGINE (AUTO FISH + SPEED + CPS + NO VISUAL)
+local FishingPage = Instance.new("Frame", Main)
+FishingPage.Name = "FishingEnginePage"
+FishingPage.Size = UDim2.new(1, -18, 1, -110)
+FishingPage.Position = UDim2.new(0, 9, 0, 77)
+FishingPage.BackgroundColor3 = COLORS.panel
+FishingPage.BorderSizePixel = 0
+FishingPage.ClipsDescendants = true
+FishingPage.Visible = false
+addCorner(FishingPage, 14)
+addStroke(FishingPage, COLORS.line, 1, 0.35)
 
-local SLQueryBar = Instance.new("Frame", SearchPage)
-SLQueryBar.Size = UDim2.new(1, -16, 0, 25)
-SLQueryBar.Position = UDim2.new(0, 8, 0, 7)
-SLQueryBar.BackgroundColor3 = COLORS.panelSoft
-SLQueryBar.BorderSizePixel = 0
-SLQueryBar.ClipsDescendants = true
-addCorner(SLQueryBar, 9)
-addStroke(SLQueryBar, COLORS.line, 1, 0.4)
+local FishTelemetryCard = Instance.new("Frame", FishingPage)
+FishTelemetryCard.Size = UDim2.new(1, -16, 0, 42)
+FishTelemetryCard.Position = UDim2.new(0, 8, 0, 7)
+FishTelemetryCard.BackgroundColor3 = COLORS.panelSoft
+FishTelemetryCard.BorderSizePixel = 0
+FishTelemetryCard.ClipsDescendants = true
+addCorner(FishTelemetryCard, 10)
+addStroke(FishTelemetryCard, COLORS.line, 1, 0.35)
 
-local SLQueryInput = Instance.new("TextBox", SLQueryBar)
-SLQueryInput.Size = UDim2.new(1, -66, 1, 0)
-SLQueryInput.Position = UDim2.new(0, 8, 0, 0)
-SLQueryInput.BackgroundTransparency = 1
-SLQueryInput.ClearTextOnFocus = false
-SLQueryInput.Text = ""
-SLQueryInput.PlaceholderText = "[2] Scan teks SL Explorer (cth: lisensi)..."
-SLQueryInput.TextColor3 = COLORS.text
-SLQueryInput.PlaceholderColor3 = COLORS.dim
-SLQueryInput.Font = Enum.Font.GothamMedium
-SLQueryInput.TextSize = 8
-SLQueryInput.TextXAlignment = Enum.TextXAlignment.Left
+local FishTelemetryLabel = Instance.new("TextLabel", FishTelemetryCard)
+FishTelemetryLabel.Size = UDim2.new(1, -12, 1, -6)
+FishTelemetryLabel.Position = UDim2.new(0, 6, 0, 3)
+FishTelemetryLabel.BackgroundTransparency = 1
+FishTelemetryLabel.Font = Enum.Font.Code
+FishTelemetryLabel.Text = "CPS: 0.0 | Avg: 0.00 ms\nCaught: 0 | Status: Ready"
+FishTelemetryLabel.TextColor3 = COLORS.text
+FishTelemetryLabel.TextSize = 8
+FishTelemetryLabel.TextWrapped = true
+FishTelemetryLabel.TextXAlignment = Enum.TextXAlignment.Left
+FishTelemetryLabel.TextYAlignment = Enum.TextYAlignment.Center
 
-local SLRunSearchBtn = Instance.new("TextButton", SLQueryBar)
-SLRunSearchBtn.Size = UDim2.new(0, 38, 0, 17)
-SLRunSearchBtn.Position = UDim2.new(1, -60, 0.5, -8.5)
-SLRunSearchBtn.BackgroundColor3 = COLORS.accent
-SLRunSearchBtn.BorderSizePixel = 0
-SLRunSearchBtn.Text = "CARI"
-SLRunSearchBtn.TextColor3 = COLORS.accentInk
-SLRunSearchBtn.Font = Enum.Font.GothamBold
-SLRunSearchBtn.TextSize = 7
-SLRunSearchBtn.TextTruncate = Enum.TextTruncate.AtEnd
-addCorner(SLRunSearchBtn, 6)
+local function createFishDelayField(yPos: number, labelStr: string, cfgKey: string)
+    local row = Instance.new("Frame", FishingPage)
+    row.Size = UDim2.new(1, -16, 0, 25)
+    row.Position = UDim2.new(0, 8, 0, yPos)
+    row.BackgroundColor3 = COLORS.panelSoft
+    row.BorderSizePixel = 0
+    row.ClipsDescendants = true
+    addCorner(row, 8)
+    addStroke(row, COLORS.line, 1, 0.35)
 
-local SLClearBtn = Instance.new("TextButton", SLQueryBar)
-SLClearBtn.Size = UDim2.new(0, 18, 0, 17)
-SLClearBtn.Position = UDim2.new(1, -20, 0.5, -8.5)
-SLClearBtn.BackgroundColor3 = COLORS.panelRaised
-SLClearBtn.BorderSizePixel = 0
-SLClearBtn.Text = "X"
-SLClearBtn.TextColor3 = COLORS.text
-SLClearBtn.Font = Enum.Font.GothamBold
-SLClearBtn.TextSize = 7
-addCorner(SLClearBtn, 6)
+    local lbl = Instance.new("TextLabel", row)
+    lbl.Size = UDim2.new(0.52, -6, 1, 0)
+    lbl.Position = UDim2.new(0, 8, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.Text = labelStr
+    lbl.TextColor3 = COLORS.muted
+    lbl.TextSize = 8
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
 
--- FILTER BAR (ALL | AUDIO | ANIM)
-local FilterBar = Instance.new("Frame", SearchPage)
-FilterBar.Size = UDim2.new(1, -16, 0, 22)
-FilterBar.Position = UDim2.new(0, 8, 0, 36)
-FilterBar.BackgroundTransparency = 1
-FilterBar.ClipsDescendants = true
+    local box = Instance.new("TextBox", row)
+    box.Size = UDim2.new(0.46, -6, 1, -6)
+    box.Position = UDim2.new(0.53, 0, 0, 3)
+    box.BackgroundColor3 = COLORS.panelRaised
+    box.BorderSizePixel = 0
+    box.ClearTextOnFocus = false
+    box.Font = Enum.Font.Code
+    box.Text = tostring(FishConfig[cfgKey] or 0)
+    box.TextColor3 = COLORS.text
+    box.TextSize = 8
+    addCorner(box, 6)
 
-local FilterAllBtn = Instance.new("TextButton", FilterBar)
-FilterAllBtn.Size = UDim2.new(0.34, -3, 1, 0)
-FilterAllBtn.Position = UDim2.new(0, 0, 0, 0)
-FilterAllBtn.BackgroundColor3 = COLORS.accent
-FilterAllBtn.BorderSizePixel = 0
-FilterAllBtn.Text = "ALL"
-FilterAllBtn.TextColor3 = COLORS.accentInk
-FilterAllBtn.Font = Enum.Font.GothamBold
-FilterAllBtn.TextSize = 7
-FilterAllBtn.TextTruncate = Enum.TextTruncate.AtEnd
-addCorner(FilterAllBtn, 7)
+    box.FocusLost:Connect(function()
+        local num = tonumber((string.gsub(box.Text, ",", ".")))
+        if num and num >= 0 and num == num and num ~= math.huge then
+            FishConfig[cfgKey] = num
+            box.Text = tostring(num)
+        else
+            box.Text = tostring(FishConfig[cfgKey] or 0)
+        end
+    end)
 
-local FilterAudioBtn = Instance.new("TextButton", FilterBar)
-FilterAudioBtn.Size = UDim2.new(0.33, -3, 1, 0)
-FilterAudioBtn.Position = UDim2.new(0.34, 1.5, 0, 0)
-FilterAudioBtn.BackgroundColor3 = COLORS.panelSoft
-FilterAudioBtn.BorderSizePixel = 0
-FilterAudioBtn.Text = "AUDIO ID"
-FilterAudioBtn.TextColor3 = COLORS.text
-FilterAudioBtn.Font = Enum.Font.GothamBold
-FilterAudioBtn.TextSize = 7
-FilterAudioBtn.TextTruncate = Enum.TextTruncate.AtEnd
-addCorner(FilterAudioBtn, 7)
-addStroke(FilterAudioBtn, COLORS.line, 1, 0.3)
+    return box
+end
 
-local FilterAnimBtn = Instance.new("TextButton", FilterBar)
-FilterAnimBtn.Size = UDim2.new(0.33, -3, 1, 0)
-FilterAnimBtn.Position = UDim2.new(0.67, 3, 0, 0)
-FilterAnimBtn.BackgroundColor3 = COLORS.panelSoft
-FilterAnimBtn.BorderSizePixel = 0
-FilterAnimBtn.Text = "ANIM ID"
-FilterAnimBtn.TextColor3 = COLORS.text
-FilterAnimBtn.Font = Enum.Font.GothamBold
-FilterAnimBtn.TextSize = 7
-FilterAnimBtn.TextTruncate = Enum.TextTruncate.AtEnd
-addCorner(FilterAnimBtn, 7)
-addStroke(FilterAnimBtn, COLORS.line, 1, 0.3)
+local fishBoxCast = createFishDelayField(54, "CastDelay (s)", "CastDelay")
+local fishBoxReel = createFishDelayField(83, "ReelInterval (s)", "ReelInterval")
+local fishBoxCycle = createFishDelayField(112, "CycleDelay (s)", "CycleDelay")
 
-local SearchScroll = Instance.new("ScrollingFrame", SearchPage)
-SearchScroll.Size = UDim2.new(1, -16, 1, -67)
-SearchScroll.Position = UDim2.new(0, 8, 0, 62)
-SearchScroll.BackgroundTransparency = 1
-SearchScroll.BorderSizePixel = 0
-SearchScroll.ScrollBarThickness = 3
-SearchScroll.ScrollBarImageColor3 = COLORS.text
-SearchScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-SearchScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-SearchScroll.ElasticBehavior = Enum.ElasticBehavior.Always
+local FishNoVisualBtn = Instance.new("TextButton", FishingPage)
+FishNoVisualBtn.Size = UDim2.new(1, -16, 0, 26)
+FishNoVisualBtn.Position = UDim2.new(0, 8, 0, 142)
+FishNoVisualBtn.BorderSizePixel = 0
+FishNoVisualBtn.Font = Enum.Font.GothamBold
+FishNoVisualBtn.TextSize = 8
+addCorner(FishNoVisualBtn, 9)
+addStroke(FishNoVisualBtn, COLORS.line, 1, 0.3)
 
-local SearchLayout = Instance.new("UIListLayout", SearchScroll)
-SearchLayout.Padding = UDim.new(0, 6)
-SearchLayout.SortOrder = Enum.SortOrder.LayoutOrder
+local FishToggleBtn = Instance.new("TextButton", FishingPage)
+FishToggleBtn.Size = UDim2.new(1, -16, 0, 30)
+FishToggleBtn.Position = UDim2.new(0, 8, 0, 173)
+FishToggleBtn.BorderSizePixel = 0
+FishToggleBtn.Font = Enum.Font.GothamBold
+FishToggleBtn.TextSize = 9
+addCorner(FishToggleBtn, 10)
 
-local SearchEmptyFrame = Instance.new("Frame", SearchScroll)
-SearchEmptyFrame.Size = UDim2.new(1, 0, 0, 120)
-SearchEmptyFrame.BackgroundColor3 = COLORS.panelSoft
-SearchEmptyFrame.BorderSizePixel = 0
-SearchEmptyFrame.ClipsDescendants = true
-addCorner(SearchEmptyFrame, 12)
-addStroke(SearchEmptyFrame, COLORS.line, 1, 0.4)
+local function refreshFishingButtons()
+    if FishConfig.NoVisualFishing then
+        FishNoVisualBtn.Text = "NO VISUAL: ON (Sembunyi Efek & School)"
+        FishNoVisualBtn.BackgroundColor3 = COLORS.panelRaised
+        FishNoVisualBtn.TextColor3 = COLORS.text
+    else
+        FishNoVisualBtn.Text = "NO VISUAL: OFF (Tampilkan Efek)"
+        FishNoVisualBtn.BackgroundColor3 = COLORS.panelSoft
+        FishNoVisualBtn.TextColor3 = COLORS.muted
+    end
 
-local SearchEmptyLabel = Instance.new("TextLabel", SearchEmptyFrame)
-SearchEmptyLabel.Size = UDim2.new(1, -18, 1, -16)
-SearchEmptyLabel.Position = UDim2.new(0, 9, 0, 8)
-SearchEmptyLabel.BackgroundTransparency = 1
-SearchEmptyLabel.Text = "Ketik teks (misal: lisensi) lalu tekan CARI,\natau pilih AUDIO ID / ANIM ID untuk scan SL di Penjelajah."
-SearchEmptyLabel.TextColor3 = COLORS.muted
-SearchEmptyLabel.Font = Enum.Font.GothamMedium
-SearchEmptyLabel.TextSize = 8
-SearchEmptyLabel.TextWrapped = true
+    if FishConfig.Enabled then
+        FishToggleBtn.Text = "AUTO FISH: RUNNING (KLIK UNTUK STOP)"
+        FishToggleBtn.BackgroundColor3 = COLORS.accent
+        FishToggleBtn.TextColor3 = COLORS.accentInk
+    else
+        FishToggleBtn.Text = "AUTO FISH: OFF (KLIK UNTUK START)"
+        FishToggleBtn.BackgroundColor3 = COLORS.panelRaised
+        FishToggleBtn.TextColor3 = COLORS.text
+    end
+end
+
+FishNoVisualBtn.MouseButton1Click:Connect(function()
+    FishConfig.NoVisualFishing = not FishConfig.NoVisualFishing
+    if not FishConfig.NoVisualFishing then
+        fishRestoreVisuals()
+    else
+        fishSuppressVisuals()
+    end
+    refreshFishingButtons()
+end)
+
+FishToggleBtn.MouseButton1Click:Connect(function()
+    FishConfig.Enabled = not FishConfig.Enabled
+    if FishConfig.Enabled and FishConfig.NoVisualFishing then
+        fishSuppressVisuals()
+    elseif not FishConfig.Enabled then
+        FishState.IsFishing = false
+        FishState.MinigameActive = false
+    end
+    refreshFishingButtons()
+end)
+
+refreshFishingButtons()
 
 -- STATS BAR
 local StatsBar = Instance.new("Frame", Main)
@@ -2118,151 +2372,6 @@ ExportSaveBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- SEARCH RESULT CARD BUILDER
-local activeSearchFilter = "ALL"
-
-local function buildSearchResultCard(res)
-    local card = Instance.new("Frame", SearchScroll)
-    card.Name = "SearchCard"
-    card.Size = UDim2.new(1, 0, 0, 64)
-    card.BackgroundColor3 = COLORS.panelSoft
-    card.BorderSizePixel = 0
-    card.ClipsDescendants = true
-    addCorner(card, 11)
-    addStroke(card, COLORS.line, 1, 0.35)
-
-    local badge = Instance.new("Frame", card)
-    badge.Size = UDim2.new(0, 38, 0, 16); badge.Position = UDim2.new(0, 8, 0, 7)
-    badge.BackgroundColor3 = COLORS.panelRaised
-    badge.BorderSizePixel = 0
-    badge.ClipsDescendants = true
-    addCorner(badge, 6)
-    addStroke(badge, COLORS.line, 1, 0.35)
-
-    local badgeText = Instance.new("TextLabel", badge)
-    badgeText.Size = UDim2.new(1, -4, 1, 0)
-    badgeText.Position = UDim2.new(0, 2, 0, 0)
-    badgeText.BackgroundTransparency = 1
-    badgeText.Text = res.kind
-    badgeText.TextColor3 = COLORS.text
-    badgeText.Font = Enum.Font.GothamBold; badgeText.TextSize = 7
-    badgeText.TextTruncate = Enum.TextTruncate.AtEnd
-
-    local lineLbl = Instance.new("TextLabel", card)
-    lineLbl.Size = UDim2.new(1, -148, 0, 14); lineLbl.Position = UDim2.new(0, 50, 0, 8)
-    lineLbl.BackgroundTransparency = 1
-    local metaInfo = string.format("L%d  %s", res.lineNo or 1, res.idLabel or "")
-    lineLbl.Text = metaInfo
-    lineLbl.TextColor3 = COLORS.text; lineLbl.Font = Enum.Font.GothamBold
-    lineLbl.TextSize = 8; lineLbl.TextXAlignment = Enum.TextXAlignment.Left
-    lineLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-    local snipLbl = Instance.new("TextLabel", card)
-    snipLbl.Size = UDim2.new(1, -104, 0, 14); snipLbl.Position = UDim2.new(0, 8, 0, 25)
-    snipLbl.BackgroundTransparency = 1
-    snipLbl.Text = res.snippet or ""
-    snipLbl.TextColor3 = COLORS.muted; snipLbl.Font = Enum.Font.Code
-    snipLbl.TextSize = 8; snipLbl.TextXAlignment = Enum.TextXAlignment.Left
-    snipLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-    local pathLbl = Instance.new("TextLabel", card)
-    pathLbl.Size = UDim2.new(1, -104, 0, 14); pathLbl.Position = UDim2.new(0, 8, 0, 41)
-    pathLbl.BackgroundTransparency = 1
-    pathLbl.Text = "Letak: " .. tostring(res.path or "")
-    pathLbl.TextColor3 = COLORS.dim; pathLbl.Font = Enum.Font.GothamMedium
-    pathLbl.TextSize = 7; pathLbl.TextXAlignment = Enum.TextXAlignment.Left
-    pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-    local copyBtn = Instance.new("TextButton", card)
-    copyBtn.Size = UDim2.new(0, 42, 0, 22); copyBtn.Position = UDim2.new(1, -96, 0.5, -11)
-    copyBtn.BackgroundColor3 = COLORS.panelRaised
-    copyBtn.BorderSizePixel = 0
-    copyBtn.Text = "COPY"
-    copyBtn.TextColor3 = COLORS.text
-    copyBtn.Font = Enum.Font.GothamBold
-    copyBtn.TextSize = 7
-    copyBtn.TextTruncate = Enum.TextTruncate.AtEnd
-    addCorner(copyBtn, 8)
-    addStroke(copyBtn, COLORS.line, 1, 0.35)
-
-    copyBtn.MouseButton1Click:Connect(function()
-        local toCopy = (#res.ids > 0 and table.concat(res.ids, ", ")) or tostring(res.path or "")
-        if setclipboard then
-            pcall(setclipboard, toCopy)
-            notify("TERSALIN", toCopy, COLORS.success)
-        else
-            notify("INFO", toCopy, COLORS.text)
-        end
-    end)
-
-    local editBtn = Instance.new("TextButton", card)
-    editBtn.Size = UDim2.new(0, 42, 0, 22); editBtn.Position = UDim2.new(1, -50, 0.5, -11)
-    editBtn.BackgroundColor3 = COLORS.accent
-    editBtn.BorderSizePixel = 0
-    editBtn.Text = "EDIT"
-    editBtn.TextColor3 = COLORS.accentInk
-    editBtn.Font = Enum.Font.GothamBold
-    editBtn.TextSize = 7
-    editBtn.TextTruncate = Enum.TextTruncate.AtEnd
-    addCorner(editBtn, 8)
-
-    editBtn.MouseButton1Click:Connect(function()
-        openFileEditor(res.fileInfo, res.fullSource)
-    end)
-end
-
-local function renderSLSearchResults()
-    for _, c in ipairs(SearchScroll:GetChildren()) do
-        if c:IsA("Frame") and c ~= SearchEmptyFrame then c:Destroy() end
-    end
-
-    local matches = searchSLContents(SLQueryInput.Text, activeSearchFilter)
-    for _, r in ipairs(matches) do
-        buildSearchResultCard(r)
-    end
-
-    if #matches == 0 then
-        SearchEmptyFrame.Visible = true
-        if (SLQueryInput.Text or ""):gsub("%s+", "") == "" and activeSearchFilter == "ALL" then
-            SearchEmptyLabel.Text = "Ketik teks (misal: lisensi) lalu tekan CARI,\natau pilih AUDIO ID / ANIM ID untuk scan SL di Penjelajah."
-        else
-            SearchEmptyLabel.Text = "Tidak ada hasil untuk '" .. tostring(SLQueryInput.Text) .. "' (" .. activeSearchFilter .. ")."
-        end
-    else
-        SearchEmptyFrame.Visible = false
-    end
-
-    StatsText.Text = string.format("SEARCH SL [%s]  |  Hasil: %d", activeSearchFilter, #matches)
-end
-
-local function setSearchFilter(mode)
-    activeSearchFilter = mode
-    FilterAllBtn.BackgroundColor3 = (mode == "ALL") and COLORS.accent or COLORS.panelSoft
-    FilterAllBtn.TextColor3 = (mode == "ALL") and COLORS.accentInk or COLORS.text
-
-    FilterAudioBtn.BackgroundColor3 = (mode == "AUDIO") and COLORS.accent or COLORS.panelSoft
-    FilterAudioBtn.TextColor3 = (mode == "AUDIO") and COLORS.accentInk or COLORS.text
-
-    FilterAnimBtn.BackgroundColor3 = (mode == "ANIM") and COLORS.accent or COLORS.panelSoft
-    FilterAnimBtn.TextColor3 = (mode == "ANIM") and COLORS.accentInk or COLORS.text
-
-    renderSLSearchResults()
-end
-
-FilterAllBtn.MouseButton1Click:Connect(function() setSearchFilter("ALL") end)
-FilterAudioBtn.MouseButton1Click:Connect(function() setSearchFilter("AUDIO") end)
-FilterAnimBtn.MouseButton1Click:Connect(function() setSearchFilter("ANIM") end)
-
-SLRunSearchBtn.MouseButton1Click:Connect(renderSLSearchResults)
-SLQueryInput.FocusLost:Connect(function(enterPressed)
-    if enterPressed then renderSLSearchResults() end
-end)
-
-SLClearBtn.MouseButton1Click:Connect(function()
-    SLQueryInput.Text = ""
-    renderSLSearchResults()
-end)
-
 -- CARD BUILDER + EDIT + INSERT + SEARCH 1 (LIST FILE INTERNAL)
 local totalLoaded = 0
 local visibleCardCount = 0
@@ -2425,23 +2534,51 @@ end
 local function switchTab(tabName)
     local isFiles = (tabName == "FILES")
     Content.Visible = isFiles
-    SearchPage.Visible = not isFiles
+    FishingPage.Visible = not isFiles
 
     FilesTabBtn.BackgroundColor3 = isFiles and COLORS.accent or COLORS.panelSoft
     FilesTabBtn.TextColor3 = isFiles and COLORS.accentInk or COLORS.text
 
-    SearchTabBtn.BackgroundColor3 = (not isFiles) and COLORS.accent or COLORS.panelSoft
-    SearchTabBtn.TextColor3 = (not isFiles) and COLORS.accentInk or COLORS.text
+    FishingTabBtn.BackgroundColor3 = (not isFiles) and COLORS.accent or COLORS.panelSoft
+    FishingTabBtn.TextColor3 = (not isFiles) and COLORS.accentInk or COLORS.text
 
     if isFiles then
         renderFilteredList()
     else
-        renderSLSearchResults()
+        refreshFishingButtons()
+        StatsText.Text = string.format("FISHING  |  CPS: %.1f  |  Caught: %d", FishState.CyclesPerSecond, FishState.CaughtSignal)
     end
 end
 
 FilesTabBtn.MouseButton1Click:Connect(function() switchTab("FILES") end)
-SearchTabBtn.MouseButton1Click:Connect(function() switchTab("SEARCH") end)
+FishingTabBtn.MouseButton1Click:Connect(function() switchTab("FISHING") end)
+
+RunService.Heartbeat:Connect(function()
+    if not UI.Parent then return end
+    if FishingPage.Visible then
+        FishTelemetryLabel.Text = string.format(
+            "CPS: %.1f | Avg: %.2f ms\nCaught: %d | Status: %s",
+            FishState.CyclesPerSecond,
+            FishState.AvgCycleMs,
+            FishState.CaughtSignal,
+            FishState.LastStatus
+        )
+        if not fishBoxCast:IsFocused() then
+            fishBoxCast.Text = tostring(FishConfig.CastDelay or 0)
+        end
+        if not fishBoxReel:IsFocused() then
+            fishBoxReel.Text = tostring(FishConfig.ReelInterval or 0)
+        end
+        if not fishBoxCycle:IsFocused() then
+            fishBoxCycle.Text = tostring(FishConfig.CycleDelay or 0)
+        end
+        StatsText.Text = string.format(
+            "FISHING  |  CPS: %.1f  |  Caught: %d",
+            FishState.CyclesPerSecond,
+            FishState.CaughtSignal
+        )
+    end
+end)
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(renderFilteredList)
 
@@ -2480,4 +2617,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.13 loaded | Pure Explorer SL Scan Only")
+print("⚡ IKYY PROJECT IMPORTER v4.13 loaded | Fishing Engine + CPS + NoVisual")
