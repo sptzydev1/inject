@@ -1,8 +1,9 @@
 --[[
     ╔══════════════════════════════════════════════════════════════════════╗
-    ║   IKYY PROJECT IMPORTER v4.13 - PURE EXPLORER SL SCAN + TOOLBAR   ║
+    ║   IKYY PROJECT IMPORTER v4.14 - PURE EXPLORER SL SCAN + TOOLBAR   ║
     ║   1. Search List File Internal  |  2. Search SL Explorer Only        ║
     ║   3. Auto Shift Red->Blue + Vertical Icon/Label Slot + SL GUI Sync   ║
+    ║   4. Export SL Animations to .TXT ({nameanimation} {idanimation})    ║
     ║   © IKYY PROJECT — All Rights Reserved                               ║
     ╚══════════════════════════════════════════════════════════════════════╝
 ]]
@@ -412,6 +413,109 @@ local function writeFileSafe(path, content)
     end
     syncSourceToContainers(path, content)
     return true, "Tersimpan ke " .. path
+end
+
+-- FORMAT EXPORT ANIMASI: {nameanimation} {idanimation}
+local function cleanAnimName(name)
+    local s = tostring(name or "Animation"):gsub("[\r\n]+", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    return (#s > 0) and s or "Animation"
+end
+
+local function extractAnimId(raw)
+    local s = tostring(raw or "")
+    local id = s:match("rbxassetid://(%d+)") or s:match("id=(%d+)") or s:match("(%d+)")
+    return id
+end
+
+local function collectAnimationEntries(selectedContainer)
+    local entries = {}
+    local seen = {}
+
+    local function addEntry(animName, animId)
+        local cleanName = cleanAnimName(animName)
+        local cleanId = extractAnimId(animId)
+        if not cleanId or #cleanId == 0 then return end
+        local key = cleanName .. "|" .. cleanId
+        if seen[key] then return end
+        seen[key] = true
+        table.insert(entries, {
+            name = cleanName,
+            id = cleanId,
+            line = cleanName .. " " .. cleanId
+        })
+    end
+
+    local searchRoots = {}
+    if typeof(selectedContainer) == "Instance" and selectedContainer.Parent then
+        table.insert(searchRoots, selectedContainer)
+        if selectedContainer.Parent ~= workspace then
+            table.insert(searchRoots, selectedContainer.Parent)
+        end
+    end
+
+    local animFolder = workspace:FindFirstChild("Animasi", true) or workspace:FindFirstChild("Animations", true)
+    if animFolder then
+        table.insert(searchRoots, animFolder)
+    end
+    if #searchRoots == 0 then
+        table.insert(searchRoots, workspace)
+    end
+
+    local visitedRoots = {}
+    for _, root in ipairs(searchRoots) do
+        if not visitedRoots[root] then
+            visitedRoots[root] = true
+            if root:IsA("Animation") then
+                addEntry(root.Name, root.AnimationId)
+            end
+            local okDesc, desc = pcall(function() return root:GetDescendants() end)
+            if okDesc and desc then
+                for _, inst in ipairs(desc) do
+                    if inst:IsA("Animation") then
+                        addEntry(inst.Name, inst.AnimationId)
+                    end
+                end
+            end
+        end
+    end
+
+    if typeof(selectedContainer) == "Instance" and selectedContainer:IsA("LuaSourceContainer") then
+        local src = getLatestContainerSource(selectedContainer) or ""
+        local currentLabel = cleanAnimName(selectedContainer.Name)
+        for rawLine in string.gmatch(src, "[^\r\n]+") do
+            local line = rawLine:gsub("^%s+", ""):gsub("%s+$", "")
+            local namedAssign = line:match("^([%w_%-%.]+)%s*=%s*[\"']?rbxassetid://(%d+)[\"']?")
+                or line:match("^([%w_%-%.]+)%s*=%s*[\"']?(%d%d%d%d%d+)[\"']?")
+            if namedAssign then
+                local n, i = line:match("^([%w_%-%.]+)%s*=%s*[\"']?rbxassetid://(%d+)[\"']?")
+                if not n then
+                    n, i = line:match("^([%w_%-%.]+)%s*=%s*[\"']?(%d%d%d%d%d+)[\"']?")
+                end
+                addEntry(n, i)
+            else
+                local idMatch = extractAnimId(line)
+                if idMatch then
+                    local hintName = line:match("[\"']([^\"']+)[\"']") or currentLabel
+                    addEntry(hintName, idMatch)
+                end
+            end
+        end
+    end
+
+    return entries
+end
+
+local function buildDefaultAnimTxtPath(rawPath, containerName)
+    local p = tostring(rawPath or "")
+    local base = cleanAnimName(containerName or "animations"):gsub("%s+", "_")
+    if p == "" then
+        return "Delta/Delta/Workspace/ikyy/animations_" .. base .. ".txt"
+    end
+    local folder = p:match("^(.*)[/\\][^/\\]+$")
+    if folder and #folder > 0 then
+        return folder .. "/animations_" .. base .. ".txt"
+    end
+    return "Delta/Delta/Workspace/ikyy/animations_" .. base .. ".txt"
 end
 
 local function collectExportableContainers()
@@ -1926,7 +2030,7 @@ EditorSaveBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- POP-UP EXPORT STUDIO LITE TO FILE
+-- POP-UP EXPORT STUDIO LITE TO FILE (+ EXPORT ANIM .TXT)
 local ExportOverlay = Instance.new("Frame", UI)
 ExportOverlay.Name = "StudioLiteExportModal"
 ExportOverlay.Size = UDim2.new(1, 0, 1, 0)
@@ -1937,8 +2041,8 @@ ExportOverlay.ZIndex = 210
 ExportOverlay.Visible = false
 
 local ExportBox = Instance.new("Frame", ExportOverlay)
-ExportBox.Size = UDim2.new(0, 304, 0, 286)
-ExportBox.Position = UDim2.new(0.5, -152, 0.5, -143)
+ExportBox.Size = UDim2.new(0, 304, 0, 314)
+ExportBox.Position = UDim2.new(0.5, -152, 0.5, -157)
 ExportBox.BackgroundColor3 = COLORS.panel
 ExportBox.BorderSizePixel = 0
 ExportBox.ClipsDescendants = true
@@ -1976,7 +2080,7 @@ addCorner(ExportPathInput, 9)
 addStroke(ExportPathInput, COLORS.line, 1, 0.35)
 
 local ExportList = Instance.new("ScrollingFrame", ExportBox)
-ExportList.Size = UDim2.new(1, -20, 0, 160)
+ExportList.Size = UDim2.new(1, -20, 0, 152)
 ExportList.Position = UDim2.new(0, 10, 0, 62)
 ExportList.BackgroundColor3 = COLORS.panelSoft
 ExportList.BorderSizePixel = 0
@@ -1990,6 +2094,20 @@ ExportListLayout.Padding = UDim.new(0, 5)
 ExportListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 local selectedExportContainer = nil
+
+local ExportAnimTxtBtn = Instance.new("TextButton", ExportBox)
+ExportAnimTxtBtn.Size = UDim2.new(1, -20, 0, 26)
+ExportAnimTxtBtn.Position = UDim2.new(0, 10, 1, -68)
+ExportAnimTxtBtn.BackgroundColor3 = COLORS.panelRaised
+ExportAnimTxtBtn.BorderSizePixel = 0
+ExportAnimTxtBtn.Text = "EXPORT ANIM .TXT ({nameanimation} {idanimation})"
+ExportAnimTxtBtn.TextColor3 = COLORS.text
+ExportAnimTxtBtn.Font = Enum.Font.GothamBold
+ExportAnimTxtBtn.TextSize = 7
+ExportAnimTxtBtn.TextTruncate = Enum.TextTruncate.AtEnd
+ExportAnimTxtBtn.ZIndex = 212
+addCorner(ExportAnimTxtBtn, 9)
+addStroke(ExportAnimTxtBtn, COLORS.line, 1, 0.35)
 
 local ExportSaveBtn = Instance.new("TextButton", ExportBox)
 ExportSaveBtn.Size = UDim2.new(0.62, -14, 0, 28)
@@ -2029,7 +2147,7 @@ local function refreshExportModal()
         local emptyMsg = Instance.new("TextLabel", ExportList)
         emptyMsg.Size = UDim2.new(1, -10, 0, 40)
         emptyMsg.BackgroundTransparency = 1
-        emptyMsg.Text = "Belum ada container Studio Lite / riwayat source."
+        emptyMsg.Text = "Belum ada container Studio Lite / riwayat source (tetap bisa export anim .txt)."
         emptyMsg.TextColor3 = COLORS.muted
         emptyMsg.Font = Enum.Font.GothamMedium
         emptyMsg.TextSize = 8
@@ -2086,6 +2204,36 @@ end)
 
 ExportCloseBtn.MouseButton1Click:Connect(function()
     ExportOverlay.Visible = false
+end)
+
+ExportAnimTxtBtn.MouseButton1Click:Connect(function()
+    local animEntries = collectAnimationEntries(selectedExportContainer)
+    if #animEntries == 0 then
+        notify("EXPORT ANIM GAGAL", "Tidak ditemukan animasi dengan ID valid.", COLORS.danger)
+        return
+    end
+
+    local lines = {}
+    for _, item in ipairs(animEntries) do
+        table.insert(lines, item.line)
+    end
+    local txtContent = table.concat(lines, "\n") .. "\n"
+
+    local cName = (selectedExportContainer and selectedExportContainer.Parent) and selectedExportContainer.Name or "explorer_anim"
+    local rawInput = ExportPathInput.Text or ""
+    local txtPath
+    if rawInput:match("%.txt$") then
+        txtPath = rawInput
+    else
+        txtPath = buildDefaultAnimTxtPath(rawInput, cName)
+    end
+
+    local ok, msg = writeFileSafe(txtPath, txtContent)
+    if ok then
+        notify("EXPORT ANIM .TXT BERHASIL", string.format("%d anim -> %s", #animEntries, txtPath), COLORS.success)
+    else
+        notify("EXPORT ANIM GAGAL", msg, COLORS.danger)
+    end
 end)
 
 ExportSaveBtn.MouseButton1Click:Connect(function()
@@ -2480,4 +2628,4 @@ end)
 
 -- AUTO SCAN OTOMATIS SAAT DIMUAT (TANPA KLIK SCAN)
 runScan(false)
-print("⚡ IKYY PROJECT IMPORTER v4.13 loaded | Pure Explorer SL Scan Only")
+print("⚡ IKYY PROJECT IMPORTER v4.14 loaded | Pure Explorer SL Scan Only")
